@@ -1315,3 +1315,4 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .title-badge { display: inline-flex; vertical-align: middle; line-height: 0; }
 .title-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .slot-sub .title-badge { margin-right: 3px; vertical-align: -2px; }
+.slot-name .title-badge { margin-left: 3px; vertical-align: -3px; }

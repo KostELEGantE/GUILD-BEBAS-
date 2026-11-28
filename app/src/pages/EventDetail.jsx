@@ -1577,7 +1577,7 @@ function NotJoined({ list, isAdmin, busy, full, onAdd, onAddGroup, canDrag, drag
       <div className="slot-info">
         <div className="slot-name">
           <span className={isOnline(m.online_status) ? 'online-dot' : 'offline-dot'} title={m.online_status || ''} />
-          {m.name}
+          {m.name} <TitleBadge title={m.title} size={16} />
         </div>
         <div className="small muted">
           {m.class ?? '–'} · GS {fmtNum(m.gear_score)}
