@@ -1,3 +1,4 @@
+import TitleBadge, { titleRank } from './TitleBadge.jsx'
 import { useMemo, useState } from 'react'
 import { rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
@@ -9,6 +10,7 @@ const SORTS = {
   name: (a, b) => a.name.localeCompare(b.name),
   weekly_contribution: (a, b) => (b.weekly_contribution || 0) - (a.weekly_contribution || 0),
   class: (a, b) => (a.class || '').localeCompare(b.class || '') || (b.gear_score || 0) - (a.gear_score || 0),
+  title: (a, b) => titleRank(b.title) - titleRank(a.title) || (b.gear_score || 0) - (a.gear_score || 0),
 }
 
 /** Khusus moderator: daftar guild dari import, untuk mengecek siapa pemilik tiap karakter. */
@@ -115,6 +117,7 @@ export default function GuildList() {
           <option value="gear_score">Urut: Gear Score</option>
           <option value="weekly_contribution">Urut: Kontribusi mingguan</option>
           <option value="class">Urut: Class</option>
+          <option value="title">Urut: Title</option>
           <option value="name">Urut: Nama</option>
         </select>
       </div>
@@ -130,6 +133,7 @@ export default function GuildList() {
               <th className="num">Gear Score</th>
               <th className="num hide-sm">Kontribusi minggu ini</th>
               <th className="hide-sm">Jabatan</th>
+              <th className="hide-sm">Title</th>
               <th>Akun login</th>
               <th />
             </tr>
@@ -166,6 +170,12 @@ export default function GuildList() {
                   <td className="num" data-label="GS">{fmtNum(m.gear_score)}</td>
                   <td className="num hide-sm" data-label="Kontribusi minggu ini">{fmtNum(m.weekly_contribution)}</td>
                   <td className="muted hide-sm notranslate">{m.position ?? '–'}</td>
+                  <td className="hide-sm notranslate" data-label="Title">
+                    <span className="title-cell">
+                      <TitleBadge title={m.title} size={24} />
+                      <span className="small muted">{m.title ?? '–'}</span>
+                    </span>
+                  </td>
                   <td>
                     {!m.user_id ? <span className="muted">belum punya akun</span> : <span className="notranslate">{m.owner?.display_name ?? 'diklaim'}</span>}
                     {!m.last_import_at && <span className="pill">tidak ada di daftar guild</span>}

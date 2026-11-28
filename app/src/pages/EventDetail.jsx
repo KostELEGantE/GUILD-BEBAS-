@@ -1,3 +1,4 @@
+import TitleBadge from '../components/TitleBadge.jsx'
 import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, q, rpc } from '../lib/supabase.js'
@@ -1734,6 +1735,7 @@ function SlotFilled({ m, group, mine, picked, dragging, drag, drop, over, swapTa
         {(over || swapTarget) && <div className="slot-swap-hint">⇄ Tukar</div>}
         <div className="slot-sub">
           {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir">Bukan member</span> : null}
+          <TitleBadge title={m.title} size={13} />
           {m.class ?? '–'} · {fmtNum(m.gear_score)}
         </div>
       </div>
