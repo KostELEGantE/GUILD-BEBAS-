@@ -1325,3 +1325,7 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .switch-pill.is-on .switch-knob { transform: translateX(16px); }
 .switch-pill:not(.is-on) .switch-text { color: #c4b5fd; }
 .switch-pill input:focus-visible + .switch-track { outline: 2px solid #e3b45a; outline-offset: 2px; }
+/* Member baru (< 36 jam, belum bisa ikut Guild League) */
+.pill.pill-new { background: rgba(63, 182, 122, .16); color: #7fe0ab; border: 1px solid rgba(63, 182, 122, .45); font-size: 11px; padding: 1px 7px; vertical-align: 2px; }
+.slot-sub .pill-new, .slot-name .pill-new { font-size: 9.5px; padding: 0 5px; margin-left: 2px; }
+.slot-info .small .pill-new { margin: 0 4px 0 0; vertical-align: 1px; }

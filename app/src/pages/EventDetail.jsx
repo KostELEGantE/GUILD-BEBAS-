@@ -1,3 +1,4 @@
+import NewMemberBadge from '../components/NewMemberBadge.jsx'
 import TitleBadge from '../components/TitleBadge.jsx'
 import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -1618,6 +1619,7 @@ function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGr
           {m.name} <TitleBadge title={m.title} size={16} />
         </div>
         <div className="small muted">
+          <NewMemberBadge m={m} short />
           {m.class ?? '–'} · GS {fmtNum(m.gear_score)}
           {!m.user_id && ' · belum klaim'}
         </div>
@@ -1774,6 +1776,7 @@ function SlotFilled({ m, group, mine, picked, dragging, drag, drop, over, swapTa
         <div className="slot-sub">
           {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir">Bukan member</span> : null}
           <TitleBadge title={m.title} size={13} />
+          <NewMemberBadge m={m} short />
           {m.class ?? '–'} · {fmtNum(m.gear_score)}
         </div>
       </div>

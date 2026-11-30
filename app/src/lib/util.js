@@ -120,7 +120,7 @@ export function debounce(fn, ms = 150) {
 }
 // Link Discord guild (BEBAS / SYNDICATE), dari guild.js
 export const DISCORD_URL = GUILD.discord
-export const APP_VERSION = '2.34'
+export const APP_VERSION = '2.35'
 // class yang bisa dipilih saat mendaftarkan karakter
 export const CLASSES = [
   'Lord Knight', 'Paladin', 'High Wizard', 'Professor', 'Scholar', 'High Priest', 'Champion', 'Sniper',
@@ -128,3 +128,18 @@ export const CLASSES = [
 ]
 export const defaultRole = (c) =>
   ['Lord Knight', 'Paladin'].includes(c) ? 'Tank' : c === 'High Priest' ? 'Healer' : ['Clown', 'Gypsy', 'Scholar'].includes(c) ? 'Support' : 'DPS'
+
+/** Member baru: di game belum bisa ikut Guild League selama 36 jam sejak masuk guild.
+ *  Waktu masuk = import member pertama yang memuat namanya (first_seen_at). */
+export const NEW_MEMBER_HOURS = 36
+export const glReadyAt = (m) => (m?.first_seen_at ? new Date(new Date(m.first_seen_at).getTime() + NEW_MEMBER_HOURS * 3600e3) : null)
+export const newMemberHoursLeft = (m, now = Date.now()) => {
+  const t = glReadyAt(m)
+  const h = t ? (t - now) / 3600e3 : 0
+  return h > 0 ? Math.ceil(h) : 0
+}
+/** Boleh ikut GL pada waktu t? (belum 36 jam = belum boleh) */
+export const glEligibleAt = (m, t) => {
+  const r = glReadyAt(m)
+  return !r || new Date(t) >= r
+}

@@ -1,3 +1,5 @@
+import NewMemberBadge from './NewMemberBadge.jsx'
+import { newMemberHoursLeft } from '../lib/util.js'
 import TitleBadge, { titleRank } from './TitleBadge.jsx'
 import { useMemo, useState } from 'react'
 import { rpc } from '../lib/supabase.js'
@@ -32,6 +34,7 @@ export default function GuildList() {
       .filter((m) => view !== 'owned' || m.user_id)
       .filter((m) => view !== 'unclaimed' || !m.user_id)
       .filter((m) => view !== 'notguild' || !m.last_import_at)
+      .filter((m) => view !== 'fresh' || newMemberHoursLeft(m) > 0)
       .filter((m) => !cls || m.class === cls)
       .filter((m) => !role || m.role === role)
       .filter((m) => !s || m.name.toLowerCase().includes(s) || (isAdmin && (m.owner?.display_name || '').toLowerCase().includes(s)))
@@ -44,6 +47,7 @@ export default function GuildList() {
       total: act.length,
       claimed: act.filter((m) => m.user_id).length,
       notguild: act.filter((m) => !m.last_import_at).length,
+      fresh: act.filter((m) => newMemberHoursLeft(m) > 0).length,
       inactive: members.length - act.length,
       roles: ROLES.map((r) => [r, act.filter((m) => m.role === r).length]),
     }
@@ -91,6 +95,7 @@ export default function GuildList() {
           ['owned', `Punya akun (${counts.claimed})`],
           ['unclaimed', `Belum punya akun (${counts.total - counts.claimed})`],
           ['notguild', `Tidak ada di daftar guild (${counts.notguild})`],
+          ['fresh', `Member baru < 36 jam (${counts.fresh})`],
           ['inactive', `Tidak aktif (${counts.inactive})`],
         ].map(([k, l]) => (
           <button key={k} className={view === k ? 'active' : ''} onClick={() => setView(k)}>
@@ -147,7 +152,7 @@ export default function GuildList() {
                   <td>
                     <span className={isOnline(m.online_status) ? 'online-dot' : 'offline-dot'} title={m.online_status || ''} />
                     <JobIcon m={m} size={32} />
-                    <b>{m.name}</b>
+                    <b>{m.name}</b> <NewMemberBadge m={m} />
                     {(mine || isAdmin) && (
                       <button className="icon-btn inline-edit" title="Ganti nama (jika nama di game berubah)" onClick={() => renameOf(m)}>
                         ✎
