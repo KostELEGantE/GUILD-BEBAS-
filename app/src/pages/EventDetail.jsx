@@ -291,8 +291,11 @@ export default function EventDetail({ id, initialTab }) {
   const iLead = (p) => !!p && leaderOf(p)?.user_id === user.id
   const myLeadCount = parties.filter((x) => x.leader_member_id && memberById.get(x.leader_member_id)?.user_id === user.id).length
   // boleh mengatur isi party: moderator, leader-nya, atau anggota party tanpa leader
-  const canManageParty = (p) => isAdmin || (isOpen && (iLead(p) || (!leaderOf(p) && myPartyNos.has(p))))
-  const canEdit = (memberId, partyNo) => isAdmin || (isOpen && (myIds.has(memberId) || (partyNo && canManageParty(partyNo))))
+  // self_place = false: hanya moderator yang mengatur party (member cukup mendaftar ke "Belum dapat party")
+  const selfPlace = ev.self_place !== false
+  const placeOpen = isOpen && selfPlace
+  const canManageParty = (p) => isAdmin || (placeOpen && (iLead(p) || (!leaderOf(p) && myPartyNos.has(p))))
+  const canEdit = (memberId, partyNo) => isAdmin || (placeOpen && (myIds.has(memberId) || (partyNo && canManageParty(partyNo))))
 
   // slot yang ditutup/dibooking (mis. untuk pemain guild lain): { "<slot>": "<nama>" }
   const reservedOf = (p) => parties.find((x) => x.party_no === p)?.reserved || {}
@@ -516,7 +519,7 @@ export default function EventDetail({ id, initialTab }) {
   }
 
   // anggota/admin yang boleh memindah seluruh party fix
-  const canMoveGroup = (g) => isAdmin || (isOpen && (g.group_members || []).some((gm) => myIds.has(gm.member_id)))
+  const canMoveGroup = (g) => isAdmin || (placeOpen && (g.group_members || []).some((gm) => myIds.has(gm.member_id)))
 
   function onEmptySlot(party_no, slot_no) {
     if (pickedBench) return moveMany(pickedBench.ids, party_no)
@@ -528,6 +531,7 @@ export default function EventDetail({ id, initialTab }) {
     if (picked) return join(picked, party_no, slot_no)
     if (canManageParty(party_no)) return setPickerSlot({ party_no, slot_no })
     if (!isOpen) return toast('Party sudah dikunci oleh admin', 'err')
+    if (!selfPlace) return toast('Hanya moderator yang mengatur party di papan ini. Klik "Daftar ikut" supaya moderator tahu Anda mau ikut.', 'err')
     if (leaderOf(party_no)) return toast(`${partyName(party_no)} dipimpin ${leaderOf(party_no).name}. Minta leader memasukkan Anda.`, 'err')
     if (!myChar) return toast('Daftarkan karakter Anda dulu di Akun saya', 'err')
     if (myGroup) return placeGroup(myGroup, party_no)
@@ -565,6 +569,13 @@ export default function EventDetail({ id, initialTab }) {
       await rpc('reserve_slot', { p_event_id: id, p_party_no: p, p_slot_no: s, p_label: null })
       await loadParties()
     }, 'Slot dibuka lagi')
+  }
+
+  async function setSelfPlace(v) {
+    await run(async () => {
+      await q(supabase.from('events').update({ self_place: v }).eq('id', id))
+      setEv((o) => ({ ...o, self_place: v }))
+    }, v ? 'Member boleh mengatur party sendiri' : 'Sekarang hanya moderator yang mengatur party')
   }
 
   async function setStatus(status) {
@@ -718,7 +729,7 @@ export default function EventDetail({ id, initialTab }) {
         <LeaderLine
           leader={leaderOf(p)}
           mine={iLead(p)}
-          canClaim={isOpen && myChar && myLeadCount < MAX_LEAD && !leaderOf(p)}
+          canClaim={placeOpen && myChar && myLeadCount < MAX_LEAD && !leaderOf(p)}
           isAdmin={isAdmin}
           busy={busy}
           onClaim={() => claimLeader(p, myChar)}
@@ -792,7 +803,7 @@ export default function EventDetail({ id, initialTab }) {
                     onClick={() => onEmptySlot(p, slotNo)}
                     {...dropProps(`${p}-${slotNo}`, (mid, g, many) => dropInto(mid, p, slotNo, g, many))}
                   >
-                    {dragId ? 'Lepas di sini' : picked || pickedGroup ? 'Pindah ke sini' : canManageParty(p) ? '+ Isi' : isOpen ? '+ Gabung' : '—'}
+                    {dragId ? 'Lepas di sini' : picked || pickedGroup ? 'Pindah ke sini' : canManageParty(p) ? '+ Isi' : placeOpen ? '+ Gabung' : '—'}
                   </button>
                   {canReserve && !dragId && !picked && !pickedGroup && (
                     <button className="slot-lock" title="Tutup slot (booking untuk pemain lain)" disabled={busy} onClick={() => reserve(p, slotNo)}>
@@ -911,6 +922,11 @@ export default function EventDetail({ id, initialTab }) {
               <span className={`status status-${ev.status}`}>{ev.parent_id ? 'Riwayat war' : STATUS_LABEL[ev.status]}</span>
             )}
             {isBoard && !isOpen && <span className={`status status-${ev.status}`}>{STATUS_LABEL[ev.status]}</span>}
+            {isOpen && !selfPlace && (
+              <span className="status status-locked" title="Member hanya bisa mendaftar; moderator yang menempatkan ke party">
+                Moderator yang atur party
+              </span>
+            )}
             {ev.one_per_account && <span className="pill">1 akun = 1 karakter</span>}
             {isOwner && <span className="pill pill-gold">Party buatan Anda</span>}
           </div>
@@ -953,6 +969,16 @@ export default function EventDetail({ id, initialTab }) {
           )}
           {isAdmin && (
             <>
+              <label
+                className={`switch-pill mod-only ${selfPlace ? 'is-on' : ''}`}
+                title="Khusus moderator · Nyala: member boleh mengatur party sendiri. Mati: hanya moderator yang mengatur party."
+              >
+                <input type="checkbox" checked={selfPlace} disabled={busy} onChange={(e) => setSelfPlace(e.target.checked)} />
+                <span className="switch-track">
+                  <span className="switch-knob" />
+                </span>
+                <span className="switch-text">{selfPlace ? 'Member atur party' : 'Hanya moderator'}</span>
+              </label>
               <select value={ev.status} onChange={(e) => setStatus(e.target.value)} className="select-sm mod-only" title="Khusus moderator · Status event">
                 {Object.entries(STATUS_LABEL)
                   .filter(([k]) => !isBoard || k !== 'done')
@@ -1098,21 +1124,32 @@ export default function EventDetail({ id, initialTab }) {
                 <span className="small muted">
                   {mySignup
                     ? mySignup.party_no && mySignup.party_no <= ev.party_count
-                      ? `Anda di ${partyName(mySignup.party_no)}. Anda bisa mengatur party ini.`
-                      : 'Anda belum dapat party. Klik slot kosong.'
+                      ? selfPlace
+                        ? `Anda di ${partyName(mySignup.party_no)}. Anda bisa mengatur party ini.`
+                        : `Anda di ${partyName(mySignup.party_no)}. Moderator yang mengatur party.`
+                      : selfPlace
+                        ? 'Anda belum dapat party. Klik slot kosong.'
+                        : 'Anda sudah terdaftar. Moderator yang akan menempatkan Anda ke party.'
                     : !isOpen
                       ? 'Party dikunci admin.'
+                      : !selfPlace
+                        ? 'Moderator yang mengatur party di papan ini. Daftar dulu, nanti moderator menempatkan Anda.'
                       : myGroup
                         ? 'Klik slot kosong: seluruh party fix akan masuk bersama.'
                         : 'Klik slot kosong, atau gabung otomatis.'}
                 </span>
                 <div className="grow" />
-                {isOpen && (!mySignup || myGroup) && (
+                {isOpen && !selfPlace && !mySignup && (
+                  <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => join(myChar, null, null, 'Terdaftar. Tunggu moderator menempatkan Anda ke party.')}>
+                    Daftar ikut
+                  </button>
+                )}
+                {placeOpen && (!mySignup || myGroup) && (
                   <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => autoJoin(myChar)}>
                     {myGroup ? (mySignup ? 'Rapikan party fix' : 'Gabung bersama party fix') : 'Gabung otomatis'}
                   </button>
                 )}
-                {mySignup && canEdit(myChar) && (
+                {mySignup && (canEdit(myChar) || (isOpen && !selfPlace && !(mySignup.party_no && mySignup.party_no <= ev.party_count))) && (
                   <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => leave(myChar)}>
                     Batal ikut
                   </button>
@@ -1211,7 +1248,7 @@ export default function EventDetail({ id, initialTab }) {
                 </section>
               ))}
 
-              {(isAdmin || (isOpen && myMembers.length > 0)) && ev.party_count < 60 && (
+              {(isAdmin || (placeOpen && myMembers.length > 0)) && ev.party_count < 60 && (
                 <button className="btn btn-ghost add-party" disabled={busy} onClick={addParty}>
                   {isCustom ? '+ Tambah party' : `+ Tambah party di ${secs[secs.length - 1]?.name} (mau memimpin party sendiri?)`}
                 </button>
@@ -1222,11 +1259,12 @@ export default function EventDetail({ id, initialTab }) {
             <NotJoined
               list={notJoined}
               isAdmin={isAdmin}
+              selfPlace={placeOpen}
               busy={busy}
               full={!firstEmpty(1, ev.party_count)}
               onAdd={(mid) => setAddAsk(mid)}
               onAddGroup={(g) => placeGroup(g, null)}
-              canDrag={(m) => isAdmin || (isOpen && (myIds.has(m.id) || myPartyNos.size > 0))}
+              canDrag={(m) => isAdmin || (placeOpen && (myIds.has(m.id) || myPartyNos.size > 0))}
               dragProps={dragProps}
               dropProps={dropProps('side', dropOut)}
               dropActive={over === 'side'}
@@ -1356,7 +1394,7 @@ export default function EventDetail({ id, initialTab }) {
             return n
           }}
           size={size}
-          canPut={(p) => isAdmin || canManageParty(p) || (isOpen && !leaderOf(p) && myIds.has(addAsk))}
+          canPut={(p) => isAdmin || canManageParty(p) || (placeOpen && !leaderOf(p) && myIds.has(addAsk))}
           busy={busy}
           onClose={() => setAddAsk(null)}
           onParty={(p) => {
@@ -1520,7 +1558,7 @@ function WarHistory({ board }) {
 }
 
 /** Daftar member aktif yang belum masuk party mana pun */
-function NotJoined({ list, isAdmin, busy, full, onAdd, onAddGroup, canDrag, dragProps, dropProps, dropActive, dragging }) {
+function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGroup, canDrag, dragProps, dropProps, dropActive, dragging }) {
   const { toast, groupByMember, myMembers } = useApp()
   // HP: daftar ini jadi panel geser dari bawah, dibuka/ditutup lewat tombol tetap di pojok
   const [sheet, setSheet] = useState(false)
@@ -1562,8 +1600,8 @@ function NotJoined({ list, isAdmin, busy, full, onAdd, onAddGroup, canDrag, drag
 
   const myIdSet = new Set(myMembers.map((m) => m.id))
   // satu pemain bisa dimasukkan sendiri oleh admin, atau oleh pemiliknya
-  const canAdd = (m) => isAdmin || myIdSet.has(m.id)
-  const canDragGroup = (g) => isAdmin || (g.group_members || []).some((gm) => myIdSet.has(gm.member_id))
+  const canAdd = (m) => isAdmin || (selfPlace && myIdSet.has(m.id))
+  const canDragGroup = (g) => isAdmin || (selfPlace && (g.group_members || []).some((gm) => myIdSet.has(gm.member_id)))
 
   const item = (m) => (
     <li
