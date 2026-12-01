@@ -76,7 +76,8 @@ export function CharForm({ initial, submitLabel, onSubmit, onCancel, busy, cance
 }
 
 export default function MyAccount() {
-  const { myMembers, myAllMembers, profile, reloadMembers, activeMember, setActiveId, isMonitor } = useApp()
+  const { myMembers, myAllMembers, profile, reloadMembers, activeMember, setActiveId, isMonitor, isAdmin, joinMode, canViewGuild, claimRequests, reloadClaims, toast, session } = useApp()
+  const myRequests = claimRequests.filter((r) => r.user_id === session.user.id)
   const exChars = myAllMembers.filter((m) => !m.active)
   const [run, busy] = useAction()
   const [editing, setEditing] = useState(null)
@@ -86,10 +87,16 @@ export default function MyAccount() {
 
   const declare = (f) =>
     run(async () => {
-      await rpc('declare_member', { p_name: f.name.trim(), p_class: f.class || null, p_level: num(f.level), p_gear_score: num(f.gear_score), p_role: f.class ? f.role : null })
-      await reloadMembers()
+      const id = await rpc('declare_member', { p_name: f.name.trim(), p_class: f.class || null, p_level: num(f.level), p_gear_score: num(f.gear_score), p_role: f.class ? f.role : null })
+      await Promise.all([reloadMembers(), reloadClaims()])
       setAdding(false)
-    }, `${f.name.trim()} terdaftar di akun Anda`)
+      toast(id == null ? `${f.name.trim()} dikirim ke moderator · menunggu verifikasi` : `${f.name.trim()} terdaftar di akun Anda`)
+    })
+  const cancelRequest = (r) =>
+    run(async () => {
+      await rpc('reject_claim', { p_id: r.id })
+      await reloadClaims()
+    }, `Permintaan ${r.name} dibatalkan`)
   const save = (m, f) =>
     run(async () => {
       await rpc('update_my_member', {
@@ -123,12 +130,38 @@ export default function MyAccount() {
         </div>
       </div>
 
+      {joinMode === 'private' && !isAdmin && (
+        <div className={`banner ${canViewGuild ? '' : 'banner-lock'}`}>
+          {canViewGuild
+            ? '🔒 Guild ini private: karakter baru yang Anda daftarkan perlu diverifikasi moderator dulu.'
+            : '🔒 Guild ini private. Daftarkan IGN Anda di bawah; setelah moderator memverifikasi, daftar anggota, papan party, dan Guild League akan terbuka.'}
+        </div>
+      )}
+      {myRequests.length > 0 && (
+        <div className="card">
+          <h3>Menunggu verifikasi moderator</h3>
+          <ul className="pending-list">
+            {myRequests.map((r) => (
+              <li key={r.id}>
+                <span>
+                  ⏳ <b className="notranslate">{r.name}</b>
+                  {r.class && <span className="muted small">{` · ${r.class}`}</span>}
+                </span>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => cancelRequest(r)}>
+                  Batalkan
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {isMonitor && (
         <div className="banner">
           Akun ini Moderator Monitoring: hanya untuk mengelola guild. Tidak punya karakter dan tidak bisa dimasukkan ke party.
         </div>
       )}
-      {!isMonitor && mine.length === 0 && (
+      {!isMonitor && mine.length === 0 && myRequests.length === 0 && canViewGuild && (
         <div className="banner">Akun ini belum punya karakter. Isi form di bawah supaya bisa masuk party.</div>
       )}
 
@@ -202,7 +235,7 @@ export default function MyAccount() {
       {isMonitor ? null : showAdd ? (
         <div className="card">
           <h3>{mine.length ? 'Tambah akun game lain' : 'Daftarkan akun game Anda'}</h3>
-          <CharForm busy={busy} initial={empty} submitLabel="Daftarkan" onSubmit={declare} onCancel={mine.length ? () => setAdding(false) : null} />
+          <CharForm busy={busy} initial={empty} submitLabel={joinMode === 'private' && !isAdmin ? 'Kirim ke moderator' : 'Daftarkan'} onSubmit={declare} onCancel={mine.length ? () => setAdding(false) : null} />
         </div>
       ) : (
         mine.length < MAX && (
@@ -228,7 +261,7 @@ export default function MyAccount() {
  * Pemain dengan beberapa akun game bisa menambah akun lain dan memilih akun yang dipakai.
  */
 export function LoginCheckIn() {
-  const { myMembers, activeMember, setActiveId, reloadMembers, session, isAdmin, isMonitor } = useApp()
+  const { myMembers, activeMember, setActiveId, reloadMembers, session, isAdmin, isMonitor, joinMode, toast } = useApp()
   const [run, busy] = useAction()
   const key = `checkin:${session.user.id}:${session.user.last_sign_in_at || ''}`
   const [done, setDone] = useState(() => {
@@ -249,6 +282,8 @@ export function LoginCheckIn() {
   // Moderator tidak wajib punya karakter (mis. mengelola guild lain): boleh lewati
   // Moderator tanpa karakter (hanya mengelola guild) tidak ditanya sama sekali
   if (isMonitor || (none && isAdmin)) return null
+  // mode private: pendaftaran karakter lewat halaman Akun saya (perlu verifikasi moderator)
+  if (joinMode === 'private' && !isAdmin && none) return null
   if (done && !none) return null
   if (location.hash.startsWith('#/me') && !none) return null
 
@@ -259,7 +294,8 @@ export function LoginCheckIn() {
       if (id) setActiveId(id)
       setAdding(false)
       finish()
-    }, `${f.name.trim()} tersimpan`)
+      return id
+    }).then((id) => toast(id == null ? `${f.name.trim()} dikirim ke moderator · menunggu verifikasi` : `${f.name.trim()} tersimpan`))
   const save = (m, f) =>
     run(async () => {
       await rpc('update_my_member', {

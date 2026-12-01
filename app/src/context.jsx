@@ -44,6 +44,15 @@ export function AppProvider({ session, children }) {
     } catch {}
   }, [])
 
+  // antrian verifikasi karakter (mode private): milik sendiri, atau semua untuk moderator
+  const [claimRequests, setClaimRequests] = useState([])
+  const loadClaims = useCallback(async () => {
+    try {
+      const { data } = await supabase.from('claim_requests').select('*, owner:profiles(display_name, avatar_url)').order('created_at')
+      setClaimRequests(data || [])
+    } catch {}
+  }, [])
+
   const loadGroups = useCallback(async () => {
     const data = await q(supabase.from('groups').select('*, group_members(member_id, added_at)').order('name'))
     setGroups(data)
@@ -56,7 +65,7 @@ export function AppProvider({ session, children }) {
         const prof = await q(supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle())
         if (alive) setProfile(prof)
         if (prof?.banned_at) return // akun diblokir: data guild tidak dimuat
-        await Promise.all([loadMembers(), loadGroups().catch(() => {}), loadSettings()])
+        await Promise.all([loadMembers(), loadGroups().catch(() => {}), loadSettings(), loadClaims()])
       } catch (e) {
         if (alive) toast(e.message, 'err')
       } finally {
@@ -66,7 +75,7 @@ export function AppProvider({ session, children }) {
     return () => {
       alive = false
     }
-  }, [loadProfile, loadMembers, loadGroups, loadSettings, toast])
+  }, [loadProfile, loadMembers, loadGroups, loadSettings, loadClaims, toast])
 
   // Realtime: party fix, klaim karakter, role, ganti nama, import -> langsung terlihat semua orang
   useEffect(() => {
@@ -107,6 +116,9 @@ export function AppProvider({ session, children }) {
   const isAdminP = !!profile?.is_admin
   /** Boleh membuka papan Guild League? (diatur moderator di menu Admin) */
   const glAccess = settings?.gl_access || 'char'
+  /** Mode bergabung: open = bebas, private = daftar karakter perlu verifikasi moderator */
+  const joinMode = settings?.join_mode || 'open'
+  const canViewGuild = isAdminP || joinMode !== 'private' || myMembers.length > 0
   const canSeeGL =
     isAdminP || glAccess === 'all' || (glAccess === 'import' ? myMembers.some((m) => m.last_import_at) : myMembers.length > 0)
 
@@ -145,6 +157,10 @@ export function AppProvider({ session, children }) {
     reloadSettings: loadSettings,
     glAccess,
     canSeeGL,
+    joinMode,
+    canViewGuild,
+    claimRequests,
+    reloadClaims: loadClaims,
     setActiveId,
     loading,
     toast,

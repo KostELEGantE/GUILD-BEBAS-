@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase.js'
 import GUILD from '../guild.js'
 const logo = GUILD.logo
 import LangSwitch from '../components/LangSwitch.jsx'
+import ThemeSwitch from '../components/ThemeSwitch.jsx'
 
 // Saat dibuka sebagai file HTML lokal (file://), login yang butuh redirect (Discord / link email)
 // tidak bisa kembali ke halaman ini, jadi yang dipakai adalah email + password.
@@ -77,7 +78,7 @@ export default function Login() {
   return (
     <div className="login">
       <div className="login-card">
-        <LangSwitch className="login-lang" />
+        <div className="login-tools"><ThemeSwitch /><LangSwitch className="login-lang-sel" /></div>
         <img src={logo} alt={`${GUILD.name} Guild`} className="login-logo" />
         <h1 className="notranslate">{`${GUILD.name} Guild`}</h1>
         <p className="muted">Party Manager · Guild League · Polarity Zone · Siege</p>

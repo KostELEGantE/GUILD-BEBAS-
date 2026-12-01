@@ -1329,3 +1329,21 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .pill.pill-new { background: rgba(63, 182, 122, .16); color: #7fe0ab; border: 1px solid rgba(63, 182, 122, .45); font-size: 11px; padding: 1px 7px; vertical-align: 2px; }
 .slot-sub .pill-new, .slot-name .pill-new { font-size: 9.5px; padding: 0 5px; margin-left: 2px; }
 .slot-info .small .pill-new { margin: 0 4px 0 0; vertical-align: 1px; }
+
+/* v2.36 — mode bergabung private + verifikasi karakter */
+.join-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.join-head h2 { margin: 0; }
+.pill-warn { background: rgba(245, 158, 11, .14); color: #f5b041; border: 1px solid rgba(245, 158, 11, .35); }
+.pill-ok { background: rgba(63, 182, 122, .14); color: #5fd39a; border: 1px solid rgba(63, 182, 122, .35); }
+.claim-tbl td { vertical-align: middle; }
+.claim-tbl .nowrap { white-space: nowrap; text-align: right; }
+.card h3.mt { margin-top: 16px; }
+.nav-count { display: inline-block; min-width: 16px; padding: 1px 5px; margin-left: 5px; border-radius: 999px; background: #e5484d; color: #fff; font: 800 10px/14px system-ui, sans-serif; text-align: center; vertical-align: 1px; }
+.banner-lock { border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .08); }
+.pending-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.pending-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid var(--line, #2a2d36); }
+
+/* v2.36 — tombol tema terang/gelap */
+.theme-btn { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: 15px; line-height: 1; transition: background .15s, transform .15s; }
+.theme-btn:hover { background: var(--panel-2); transform: rotate(-12deg); }
+.login-tools { align-self: flex-end; display: flex; gap: 6px; align-items: center; margin: -14px -10px 0 0; }

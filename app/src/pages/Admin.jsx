@@ -27,11 +27,114 @@ export default function Admin() {
         </div>
       </div>
       {isSuper && <UsagePanel />}
+      <JoinSettings />
       <GuildSettings />
       <ImportMembers />
       <ImportHistory />
       <AdminUsers />
       <GuildList />
+    </div>
+  )
+}
+
+/** Mode bergabung guild + antrian verifikasi karakter */
+function JoinSettings() {
+  const { joinMode, reloadSettings, claimRequests, reloadClaims, members, reloadMembers } = useApp()
+  const [run, busy] = useAction()
+  const priv = joinMode === 'private'
+  const byKey = useMemo(() => new Map(members.map((m) => [(m.name_key ?? m.name).toLowerCase(), m])), [members])
+  const setMode = (on) =>
+    run(() => rpc('set_join_mode', { p: on ? 'private' : 'open' }), on ? 'Guild sekarang private' : 'Guild sekarang terbuka').then(reloadSettings)
+  const approve = (r) =>
+    run(async () => {
+      await rpc('approve_claim', { p_id: r.id })
+      await Promise.all([reloadClaims(), reloadMembers()])
+    }, `${r.name} diverifikasi`)
+  const reject = (r) => {
+    if (!confirm(`Tolak ${r.name} dari akun ${r.owner?.display_name ?? '?'}?`)) return
+    run(async () => {
+      await rpc('reject_claim', { p_id: r.id })
+      await reloadClaims()
+    }, `${r.name} ditolak`)
+  }
+  return (
+    <div className="card">
+      <div className="join-head">
+        <h2>
+          Mode bergabung <span className="mod-pill">🛡 Khusus moderator</span>
+        </h2>
+        <label className={`switch-pill ${priv ? 'is-on' : ''}`} title="Nyala: setiap karakter yang didaftarkan harus diverifikasi moderator">
+          <input type="checkbox" checked={priv} disabled={busy} onChange={(e) => setMode(e.target.checked)} />
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+          {priv ? '🔒 Private' : '🌐 Terbuka'}
+        </label>
+      </div>
+      <p className="muted small">
+        {priv
+          ? 'Private: setiap karakter yang didaftarkan tampil di daftar tunggu di bawah dan baru tersambung setelah Anda terima. Akun yang belum punya karakter terverifikasi tidak bisa melihat daftar anggota, papan party, maupun Guild League.'
+          : 'Terbuka: siapa pun yang login bisa melihat daftar anggota dan papan party, dan karakter yang didaftarkan langsung tersambung tanpa verifikasi.'}
+      </p>
+      {(priv || claimRequests.length > 0) && (
+        <>
+          <h3 className="mt">{`Menunggu verifikasi (${claimRequests.length})`}</h3>
+          {claimRequests.length === 0 ? (
+            <p className="muted small">Belum ada permintaan.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="tbl claim-tbl">
+                <thead>
+                  <tr>
+                    <th>Akun login</th>
+                    <th>IGN yang didaftarkan</th>
+                    <th>Cek daftar guild</th>
+                    <th>Dikirim</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {claimRequests.map((r) => {
+                    const m = byKey.get(r.name.toLowerCase())
+                    return (
+                      <tr key={r.id}>
+                        <td className="notranslate">{r.owner?.display_name ?? '?'}</td>
+                        <td>
+                          <b className="notranslate">{r.name}</b>
+                          {r.class && <span className="muted small">{` · ${r.class}`}</span>}
+                          {r.gear_score ? <span className="muted small">{` · CP ${fmtNum(r.gear_score)}`}</span> : null}
+                        </td>
+                        <td>
+                          {!m ? (
+                            <span className="pill pill-warn" title="Nama ini tidak ada di daftar guild: bisa salah ketik atau nick asal-asalan">
+                              ⚠ Tidak ada di daftar guild
+                            </span>
+                          ) : m.user_id ? (
+                            <span className="pill pill-warn">{`⚠ Sudah dimiliki ${m.owner?.display_name ?? 'akun lain'}`}</span>
+                          ) : (
+                            <span className="pill pill-ok" title={m.active ? 'Member aktif' : 'Bukan member (tidak ada di import terakhir)'}>
+                              {`✓ ${m.class ?? 'Ada'}${m.gear_score ? ` · CP ${fmtNum(m.gear_score)}` : ''}${m.active ? '' : ' · bukan member'}`}
+                            </span>
+                          )}
+                        </td>
+                        <td className="small muted">{new Date(r.created_at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                        <td className="nowrap">
+                          <button className="btn btn-sm" disabled={busy || !!m?.user_id} onClick={() => approve(r)}>
+                            Terima
+                          </button>{' '}
+                          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => reject(r)}>
+                            Tolak
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }

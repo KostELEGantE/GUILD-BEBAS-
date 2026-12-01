@@ -14,6 +14,7 @@ import Schedule from './pages/Schedule.jsx'
 import GUILD from './guild.js'
 const logo = GUILD.logo
 import LangSwitch from './components/LangSwitch.jsx'
+import ThemeSwitch from './components/ThemeSwitch.jsx'
 import ServerClock from './components/ServerClock.jsx'
 
 // server Discord guild (link undangan)
@@ -50,7 +51,7 @@ export default function App() {
 
 function Shell() {
   const hash = useHash()
-  const { profile, isAdmin, loading, myMembers, activeMember, setActiveId, session } = useApp()
+  const { profile, isAdmin, loading, myMembers, activeMember, setActiveId, session, canViewGuild, claimRequests } = useApp()
   // tampil dengan IGN (karakter yang diklaim); nama akun hanya sebagai keterangan
   const ign = activeMember?.name
   const parts = hash.replace(/^#\/?/, '').split('/')
@@ -66,8 +67,13 @@ function Shell() {
     ...(isAdmin ? [['admin', 'Admin', '⚙', 'Admin', true]] : []),
   ]
 
+  // mode private: akun yang belum terverifikasi hanya bisa membuka Akun saya
+  const locked = !loading && !canViewGuild
+  if (locked) nav.splice(0, nav.length, ['me', 'Akun saya', '👤', 'Akun'])
+
   let content
-  if (loading) content = <div className="muted pad">Memuat data guild…</div>
+  if (locked) content = <MyAccount />
+  else if (loading) content = <div className="muted pad">Memuat data guild…</div>
   else if (page === 'event' && parts[1]) content = <EventDetail id={Number(parts[1])} initialTab={parts[2]} />
   else if (page === 'me' || page === 'roster') content = <MyAccount />
   else if (page === 'groups') content = <Groups />
@@ -103,12 +109,18 @@ function Shell() {
               </span>
               <span className="nav-label">{label}</span>
               {mod && <span className="mod-tag">MOD</span>}
+              {k === 'admin' && claimRequests.length > 0 && (
+                <span className="nav-count" title={`${claimRequests.length} karakter menunggu verifikasi`}>
+                  {claimRequests.length}
+                </span>
+              )}
               <span className="nav-short">{short}</span>
             </a>
           ))}
         </nav>
         <div className="userbox">
           {profile?.avatar_url && <img src={profile.avatar_url} alt="" className="avatar" />}
+          <ThemeSwitch />
           <LangSwitch />
           <span className="username notranslate-name" title={`Akun: ${profile?.display_name ?? ''}`}>
             {myMembers.length > 1 ? (
@@ -140,7 +152,7 @@ function Shell() {
       <ServerClock />
 
       <FirstAdminBanner />
-      {!loading && myMembers.length === 0 && page !== 'me' && page !== 'roster' && (
+      {!loading && !locked && myMembers.length === 0 && page !== 'me' && page !== 'roster' && (
         <div className="banner">
           Anda belum mendaftarkan karakter. Buka <a href="#/me">Akun saya</a> lalu isi IGN, class, dan Gear Score Anda supaya
           bisa masuk party.
@@ -148,7 +160,7 @@ function Shell() {
       )}
 
       <main className="main">{content}</main>
-      {!loading && <LoginCheckIn key={session.user.last_sign_in_at || 'x'} />}
+      {!loading && !locked && <LoginCheckIn key={session.user.last_sign_in_at || 'x'} />}
     </div>
   )
 }
@@ -157,7 +169,7 @@ function Banned({ profile }) {
   return (
     <div className="login">
       <div className="login-card banned-card">
-        <LangSwitch className="login-lang" />
+        <div className="login-tools"><ThemeSwitch /><LangSwitch /></div>
         <div className="ban-icon">⛔</div>
         <h1>Akun diblokir</h1>
         <p className="muted">Akun ini diblokir oleh moderator guild dan tidak bisa membuka website.</p>
