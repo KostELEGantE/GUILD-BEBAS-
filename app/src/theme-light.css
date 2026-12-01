@@ -19,6 +19,21 @@ html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme
 html[data-theme="light"] .switch-track { background: #c9c2d6; }
 html[data-theme="light"] .switch-pill.is-on .switch-track { background: #2f9e66; }
 
+
+/* ===== Mode abu-abu: di antara gelap dan terang (memakai warna mode gelap, latar lebih terang) ===== */
+html[data-theme="gray"] {
+  --bg: #3a3f48; --bg-2: #41464f; --panel: #4a505a; --panel-2: #545b66; --line: #656d7a;
+  --text: #f2f4f7; --muted: #c3c9d3;
+  color-scheme: dark;
+}
+html[data-theme="gray"] body {
+  background: radial-gradient(1200px 500px at 10% -10%, rgba(227,180,90,.10), transparent 60%),
+              radial-gradient(900px 400px at 100% 0%, rgba(90,169,255,.08), transparent 60%), var(--bg);
+}
+html[data-theme="gray"] .topbar { background: rgba(58, 63, 72, 0.9); }
+@media (max-width: 860px) { html[data-theme="gray"] .nav { background: rgba(58, 63, 72, 0.97); } }
+html[data-theme="gray"] input, html[data-theme="gray"] select, html[data-theme="gray"] textarea { background: #40464f; }
+
 html[data-theme="light"] .topbar { background: rgba(255, 255, 255, 0.85); }
 html[data-theme="light"] .table tbody tr:hover { background: rgba(20, 28, 45, 0.026); }
 html[data-theme="light"] .notice-ok { color: #2b8d5c; }

@@ -1,19 +1,21 @@
 import { useState } from 'react'
-import { getTheme, setTheme } from '../lib/theme.js'
+import { THEMES, getTheme, setTheme } from '../lib/theme.js'
 
-/** Tombol ganti tema: 🌙 gelap / ☀️ terang */
+/** Tombol tema: klik untuk ganti 🌙 Gelap → 🌗 Abu-abu → ☀️ Terang */
 export default function ThemeSwitch({ className = '' }) {
   const [t, setT] = useState(getTheme)
-  const next = t === 'light' ? 'dark' : 'light'
+  const i = Math.max(0, THEMES.findIndex((x) => x.code === t))
+  const cur = THEMES[i]
+  const next = THEMES[(i + 1) % THEMES.length]
   return (
     <button
       type="button"
       className={`theme-btn ${className}`}
-      onClick={() => { setTheme(next); setT(next) }}
-      title={t === 'light' ? 'Ganti ke mode gelap' : 'Ganti ke mode terang'}
-      aria-label={t === 'light' ? 'Mode gelap' : 'Mode terang'}
+      onClick={() => { setTheme(next.code); setT(next.code) }}
+      title={`Tema: ${cur.name} · klik untuk ganti ke ${next.name}`}
+      aria-label={`Tema ${cur.name}`}
     >
-      {t === 'light' ? '🌙' : '☀️'}
+      {cur.icon}
     </button>
   )
 }
