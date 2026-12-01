@@ -15,6 +15,12 @@ import JobIcon from '../components/JobIcon.jsx'
 import ScreenshotFill from '../components/ScreenshotFill.jsx'
 import StrategyBoard from '../components/StrategyBoard.jsx'
 
+// Kolom seimbang: 8 party jadi 4+4 (bukan 6+2), 10 jadi 5+5, dst. Batas kolom tetap mengikuti lebar layar.
+const balancedCols = (n) => {
+  const fit = (max) => Math.max(1, Math.ceil(n / Math.ceil(Math.max(n, 1) / max)))
+  return { '--c2': fit(2), '--c3': fit(3), '--c4': fit(4), '--c6': fit(6) }
+}
+
 export default function EventDetail({ id, initialTab }) {
   const { members, myMembers, activeMember, setActiveId, isAdmin: isMod, toast, groupByMember, groups, user, isMonitor, canSeeGL, glAccess } = useApp()
   const [ev, setEv] = useState(null)
@@ -89,6 +95,7 @@ export default function EventDetail({ id, initialTab }) {
   const [groupAsk, setGroupAsk] = useState(null) // {memberId, g, party_no, slot_no}: seluruh party fix atau satu orang?
   const [dragId, setDragId] = useState(null) // member_id yang sedang diseret
   const [over, setOver] = useState(null) // 'p' | 'p-s' | 'side' yang sedang disorot
+  const [pickedParty, setPickedParty] = useState(null) // kotak party yang dipilih untuk dipindah (moderator)
   const [run, busy] = useAction()
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members])
@@ -388,9 +395,10 @@ export default function EventDetail({ id, initialTab }) {
     },
   })
 
-  const dropProps = (key, onDropId) => ({
+  const dropProps = (key, onDropId, onDropParty) => ({
     onDragOver: (e) => {
       if (!dragId) return
+      if (String(dragId).startsWith('p:') && !onDropParty) return
       e.preventDefault()
       e.stopPropagation()
       e.dataTransfer.dropEffect = 'move'
@@ -400,12 +408,18 @@ export default function EventDetail({ id, initialTab }) {
       if (!e.currentTarget.contains(e.relatedTarget) && over === key) setOver(null)
     },
     onDrop: (e) => {
+      // kotak party diseret: biarkan diteruskan ke kotak party (bukan slot di dalamnya)
+      if (String(dragId ?? '').startsWith('p:') && !onDropParty) return
       e.preventDefault()
       e.stopPropagation()
       const raw = e.dataTransfer.getData('text/plain') || String(dragId ?? '')
       setDragId(null)
       setOver(null)
       if (!raw) return
+      if (raw.startsWith('p:')) {
+        if (onDropParty) onDropParty(Number(raw.slice(2)))
+        return
+      }
       if (raw.startsWith('b:')) {
         // anggota party fix yang sedang di "Belum dapat party" (hanya mereka, yang sudah di party tidak ikut pindah)
         const ids = raw.slice(2).split(',').map(Number).filter(Boolean)
@@ -586,6 +600,16 @@ export default function EventDetail({ id, initialTab }) {
     }, `Status: ${STATUS_LABEL[status]}`)
   }
 
+  /** Moderator: tukar posisi dua kotak party (isi, leader, nama ikut pindah) */
+  async function swapParties(a, b) {
+    setPickedParty(null)
+    if (!a || !b || a === b) return
+    await run(async () => {
+      await rpc('swap_parties', { p_event_id: id, p_a: a, p_b: b })
+      await Promise.all([loadSignups(), loadParties()])
+    }, `${partyName(a)} ⇄ ${partyName(b)} ditukar`)
+  }
+
   async function renameParty(party_no, name) {
     await run(async () => {
       await rpc('rename_party', { p_event_id: id, p_party_no: party_no, p_name: name })
@@ -672,6 +696,8 @@ export default function EventDetail({ id, initialTab }) {
     return [...cnt.values()]
   }
 
+  const movingParty = String(dragId ?? '').startsWith('p:') ? Number(String(dragId).slice(2)) : pickedParty
+  const memberDrag = dragId != null && !String(dragId).startsWith('p:')
   const partyCard = (p) => {
     const slots = Array.from({ length: size }, (_, j) => slotMap.get(`${p}-${j + 1}`))
     const ms = slots.filter(Boolean).map((s) => memberById.get(s.member_id)).filter(Boolean)
@@ -682,9 +708,15 @@ export default function EventDetail({ id, initialTab }) {
     const noHealer = ms.length > 0 && !ms.some((m) => m.role === 'Healer')
     return (
       <div
-        className={`party-card ${mine || iLead(p) ? 'party-mine' : ''} ${leaderOf(p) ? 'party-led' : ''} ${noHealer ? 'party-warn' : ''} ${over === `${p}` ? 'drop-over' : ''}`}
+        className={`party-card ${mine || iLead(p) ? 'party-mine' : ''} ${leaderOf(p) ? 'party-led' : ''} ${noHealer ? 'party-warn' : ''} ${over === `${p}` ? 'drop-over' : ''} ${movingParty && movingParty !== p ? 'party-swap-target' : ''} ${movingParty === p ? 'party-moving' : ''}`}
         key={p}
-        {...dropProps(`${p}`, (mid, g, many) => dropInto(mid, p, null, g, many))}
+        data-swap-label={movingParty && movingParty !== p ? `⇄ Tukar dengan ${partyName(movingParty)}` : undefined}
+        {...dropProps(`${p}`, (mid, g, many) => dropInto(mid, p, null, g, many), isAdmin ? (from) => swapParties(from, p) : undefined)}
+        onClickCapture={pickedParty && pickedParty !== p ? (e) => {
+          e.stopPropagation()
+          e.preventDefault()
+          swapParties(pickedParty, p)
+        } : undefined}
         onClick={pickedGroup ? (e) => {
           if (e.target.closest('.group-handle')) return
           const g = pickedGroup
@@ -693,6 +725,19 @@ export default function EventDetail({ id, initialTab }) {
         } : undefined}
       >
         <div className="party-head">
+          {isAdmin && (
+            <span
+              className={`party-grip ${pickedParty === p ? 'is-picked' : ''}`}
+              title="Pindah kotak party: seret ke kotak lain (atau klik lalu klik kotak tujuan)"
+              {...dragProps(`p:${p}`)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setPickedParty((x) => (x === p ? null : p))
+              }}
+            >
+              ⠿⠿
+            </span>
+          )}
           {canManageParty(p) ? (
             <input
               key={partyName(p)}
@@ -799,12 +844,12 @@ export default function EventDetail({ id, initialTab }) {
               return (
                 <li key={slotNo} className={canReserve ? 'slot-row' : undefined}>
                   <button
-                    className={`slot slot-empty ${picked || pickedGroup || dragId ? 'slot-target' : ''} ${over === `${p}-${slotNo}` ? 'drop-over' : ''}`}
+                    className={`slot slot-empty ${picked || pickedGroup || memberDrag ? 'slot-target' : ''} ${over === `${p}-${slotNo}` ? 'drop-over' : ''}`}
                     disabled={busy || (!isAdmin && !isOpen)}
                     onClick={() => onEmptySlot(p, slotNo)}
                     {...dropProps(`${p}-${slotNo}`, (mid, g, many) => dropInto(mid, p, slotNo, g, many))}
                   >
-                    {dragId ? 'Lepas di sini' : picked || pickedGroup ? 'Pindah ke sini' : canManageParty(p) ? '+ Isi' : placeOpen ? '+ Gabung' : '—'}
+                    {memberDrag ? 'Lepas di sini' : picked || pickedGroup ? 'Pindah ke sini' : canManageParty(p) ? '+ Isi' : placeOpen ? '+ Gabung' : '—'}
                   </button>
                   {canReserve && !dragId && !picked && !pickedGroup && (
                     <button className="slot-lock" title="Tutup slot (booking untuk pemain lain)" disabled={busy} onClick={() => reserve(p, slotNo)}>
@@ -1243,7 +1288,7 @@ export default function EventDetail({ id, initialTab }) {
                     {isBoard && sec.attend && <span className="section-tag">dihitung hadir</span>}
                     {noHealerIn(sec) > 0 && <span className="section-tag warn">⚠ {noHealerIn(sec)} party tanpa healer</span>}
                   </h2>
-                  <div className={`party-grid compact ${i > 0 ? 'sub-grid' : ''}`}>
+                  <div className={`party-grid compact ${i > 0 ? 'sub-grid' : ''}`} style={balancedCols(sec.parties)}>
                     {Array.from({ length: sec.parties }, (_, j) => partyCard(sec.from + j))}
                   </div>
                 </section>
@@ -1269,7 +1314,7 @@ export default function EventDetail({ id, initialTab }) {
               dragProps={dragProps}
               dropProps={dropProps('side', dropOut)}
               dropActive={over === 'side'}
-              dragging={dragId}
+              dragging={memberDrag ? dragId : null}
             />
           </div>
         </>

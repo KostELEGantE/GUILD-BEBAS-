@@ -342,10 +342,11 @@ details summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 /* ---------- party grid ringkas: 6 per baris ---------- */
 .event-main { container-type: inline-size; }
 .event-layout { grid-template-columns: minmax(0, 1fr) 300px; }
-.party-grid.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
-@container (min-width: 520px) { .party-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@container (min-width: 760px) { .party-grid.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@container (min-width: 960px) { .party-grid.compact { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.party-grid.compact { --cw: calc((100% - 5 * 8px) / 6); grid-template-columns: repeat(var(--c2, 2), minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@container (min-width: 520px) { .party-grid.compact { grid-template-columns: repeat(var(--c3, 3), minmax(0, 1fr)); } }
+@container (min-width: 760px) { .party-grid.compact { grid-template-columns: repeat(var(--c4, 4), minmax(0, 1fr)); } }
+/* layar lebar: kartu tetap selebar 1/6 kolom, susunan dibuat seimbang (8 party = 4+4) */
+@container (min-width: 960px) { .party-grid.compact { grid-template-columns: repeat(var(--c6, 6), var(--cw)); } }
 .party-grid.compact .party-card { padding: 7px; border-radius: 10px; }
 .party-grid.compact .party-name, .party-grid.compact .party-name-input { font-size: 12.5px; }
 .party-grid.compact .party-name-input { padding: 1px 4px; margin-left: -4px; }
@@ -1347,3 +1348,16 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .theme-btn { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: 15px; line-height: 1; transition: background .15s, transform .15s; }
 .theme-btn:hover { background: var(--panel-2); transform: rotate(-12deg); }
 .login-tools { align-self: flex-end; display: flex; gap: 6px; align-items: center; margin: -14px -10px 0 0; }
+
+/* v2.37 — moderator memindah kotak party */
+.party-grip { position: absolute; left: 50%; top: -3px; transform: translateX(-50%); z-index: 2; padding: 0 8px; border-radius: 0 0 6px 6px; letter-spacing: -1px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1; cursor: grab; opacity: 0; user-select: none; transition: opacity .15s, color .15s; }
+.party-card:hover .party-grip, .party-grip.is-picked { opacity: 1; }
+.party-grip:hover, .party-grip.is-picked { color: var(--gold); }
+.party-grip:active { cursor: grabbing; }
+@media (hover: none) { .party-grip { opacity: .55; } }
+.party-card { position: relative; }
+.party-card.party-moving { opacity: .45; outline: 2px solid var(--gold); outline-offset: -2px; }
+.party-card.party-swap-target { outline: 2px dashed color-mix(in srgb, var(--gold) 70%, transparent); outline-offset: -2px; cursor: pointer; }
+.party-card.party-swap-target::after { content: attr(data-swap-label); position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; border-radius: inherit; background: color-mix(in srgb, var(--panel) 72%, transparent); color: var(--gold-2); font-weight: 800; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.party-card.party-swap-target:hover::after, .party-card.party-swap-target.drop-over::after { opacity: 1; }
+.party-card.party-swap-target.drop-over { outline-style: solid; }
