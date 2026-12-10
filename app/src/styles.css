@@ -1410,3 +1410,10 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .pz-check-row.is-skip { border-color: rgba(239, 107, 107, .55); opacity: .85; }
 .btn-danger.is-on { background: rgba(239, 107, 107, .15); }
 .pz-remind { border-color: rgba(245, 158, 11, .45); }
+.pz-hist-tbl td, .pz-hist-tbl th { text-align: center; white-space: nowrap; }
+.pz-hist-tbl td:first-child, .pz-hist-tbl th:first-child { text-align: left; }
+.pz-hist-tbl th.is-now { color: var(--gold-2); }
+.pz-ok { color: var(--green); font-weight: 800; }
+.pz-no { color: var(--red); font-weight: 800; }
+.pz-wait { color: #f5b041; font-weight: 800; }
+.pz-mini { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); }

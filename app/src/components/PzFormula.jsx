@@ -60,6 +60,84 @@ async function ocrRanking(file, onProgress) {
   }
 }
 
+/** Riwayat rotasi: semua High Priest × minggu, kapan terakhir ikut, dan berapa kali */
+function PriestHistory({ members, history, rules, week, rotation }) {
+  const [open, setOpen] = useState(false)
+  const weeks = useMemo(() => {
+    const ws = [...new Set(history.map((h) => h.week))].filter((w) => w <= week).sort()
+    return ws.slice(-8) // 8 minggu terakhir
+  }, [history, week])
+  const cell = useMemo(() => {
+    const c = new Map()
+    for (const h of history) c.set(`${h.member_id}|${h.week}`, h.done)
+    return c
+  }, [history])
+  const fixed = new Set(rules.fixed_priests || [])
+  const officers = new Set(rules.officers || [])
+  // kalau minggu ini sudah disusun, giliran terlihat di kolom minggu ini; kalau belum, tandai calon gilirannya
+  const nextUp = new Set(history.some((h) => h.week === week) ? [] : rotation)
+  const list = useMemo(() => {
+    const ps = members.filter((m) => m.active && isPriest(m))
+    return ps
+      .map((m) => {
+        const mine = history.filter((h) => h.member_id === m.id && h.week <= week)
+        const done = mine.filter((h) => h.done !== false)
+        const last = done.map((h) => h.week).sort().pop() || null
+        return { m, times: done.length, skipped: mine.filter((h) => h.done === false).length, last }
+      })
+      .sort((a, b) => (a.last || '').localeCompare(b.last || '') || a.m.name.localeCompare(b.m.name))
+  }, [members, history, week])
+  const fmtW = (w) => new Date(w + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+  return (
+    <div className="pz-hist">
+      <button className="link-btn" onClick={() => setOpen(!open)}>
+        {open ? '▲ Tutup riwayat rotasi priest' : `▼ Riwayat rotasi priest (${list.length} High Priest)`}
+      </button>
+      {open && (
+        <div className="table-wrap">
+          <table className="tbl pz-hist-tbl">
+            <thead>
+              <tr>
+                <th>Priest</th>
+                {weeks.map((w) => (
+                  <th key={w} className={w === week ? 'is-now' : ''}>{`Mgg ${fmtW(w)}`}</th>
+                ))}
+                <th>Ikut</th>
+                <th>Terakhir ikut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map(({ m, times, skipped, last }) => (
+                <tr key={m.id}>
+                  <td className="notranslate">
+                    {m.name}
+                    {fixed.has(m.id) && <span className="pz-mini pz-priest">fix</span>}
+                    {officers.has(m.id) && <span className="pz-mini pz-officer">officer</span>}
+                    {nextUp.has(m.id) && !fixed.has(m.id) && <span className="pz-mini pz-rot">calon giliran minggu ini</span>}
+                  </td>
+                  {weeks.map((w) => {
+                    const k = `${m.id}|${w}`
+                    if (!cell.has(k)) return <td key={w} className="muted">·</td>
+                    const d = cell.get(k)
+                    return (
+                      <td key={w} className={d === true ? 'pz-ok' : d === false ? 'pz-no' : 'pz-wait'} title={d === true ? 'Done' : d === false ? 'Tidak ikut' : 'Belum dicek'}>
+                        {d === true ? '✓' : d === false ? '✗' : '?'}
+                      </td>
+                    )
+                  })}
+                  <td>{skipped ? `${times}× (${skipped} tidak ikut)` : `${times}×`}</td>
+                  <td>{last ? fmtW(last) : <span className="muted">belum pernah</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">✓ done · ✗ tidak ikut · ? belum dicek · kosong = bukan gilirannya. Urut dari yang paling lama tidak ikut.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Panel formula Polarity Zone: aturan, ranking Mirror World, hasil, dan susun otomatis */
 export default function PzFormula({ ev, secs, onApplied }) {
   const { members, toast } = useApp()
@@ -388,6 +466,8 @@ export default function PzFormula({ ev, secs, onApplied }) {
           ) : (
             <p className="muted small">Priest rotasi minggu ini tercatat setelah tombol "Susun otomatis" ditekan.</p>
           )}
+
+          <PriestHistory members={members} history={history} rules={rules} week={week} rotation={result.rotation} />
 
           <h3>{`3 · Hasil minggu ini · ${result.picks.length}/${slots}`}</h3>
           <div className="pz-sum">
