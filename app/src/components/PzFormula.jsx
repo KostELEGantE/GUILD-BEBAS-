@@ -161,7 +161,7 @@ export default function PzFormula({ ev, secs, onApplied }) {
       qAll(() => supabase.from('mw_ranking').select('*').eq('week', week).order('rank')).catch(() => []),
       qAll(() => supabase.from('pz_rotation').select('*').order('week').order('member_id')).catch(() => []),
     ])
-    setRules(r[0] || { officers: [], fixed_priests: [], fixed_tanks: [], rotation_size: 8 })
+    setRules(r[0] || { officers: [], officer_positions: [], fixed_priests: [], fixed_tanks: [], rotation_size: 8 })
     setSaved(rk)
     setHistory(h)
   }, [week])
@@ -171,6 +171,23 @@ export default function PzFormula({ ev, secs, onApplied }) {
   useEffect(() => {
     setDraft(null)
   }, [week])
+
+  const byPosition = useMemo(() => {
+    const g = new Map()
+    for (const m of active) if (m.position && m.position.toLowerCase() !== 'member') g.set(m.position, [...(g.get(m.position) || []), m])
+    return g
+  }, [active])
+  const positions = useMemo(() => [...byPosition.entries()].map(([p, ms]) => [p, ms.length]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), [byPosition])
+  const posOfficers = useMemo(() => {
+    const on = new Set((rules?.officer_positions || []).map((x) => x.toLowerCase()))
+    return active.filter((m) => m.position && on.has(m.position.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
+  }, [active, rules])
+  const officerCount = new Set([...(rules?.officers || []).filter((id) => byId.get(id)?.active), ...posOfficers.map((m) => m.id)]).size
+  const savePositions = (list) =>
+    run(async () => {
+      await rpc('set_pz_officer_positions', { p_positions: list })
+      setRules((r) => ({ ...r, officer_positions: list }))
+    }, 'Position officer disimpan')
 
   const saveRules = (next) =>
     run(async () => {
@@ -295,7 +312,7 @@ export default function PzFormula({ ev, secs, onApplied }) {
       {open && (
         <>
           <p className="muted small">
-            {`${rules.officers.length} officer + ${rules.fixed_priests.length} priest fix + ${rules.rotation_size} priest rotasi + ${rules.fixed_tanks.length} tank fix, sisanya dari rank damage Mirror World. Total ${slots} slot.`}
+            {`${officerCount} officer + ${rules.fixed_priests.length} priest fix + ${rules.rotation_size} priest rotasi + ${rules.fixed_tanks.length} tank fix, sisanya dari rank damage Mirror World. Total ${slots} slot.`}
           </p>
           <div className="pz-week">
             <button className="btn btn-ghost btn-sm" onClick={() => setWeek(shiftWeek(week, -1))}>
@@ -314,7 +331,41 @@ export default function PzFormula({ ev, secs, onApplied }) {
 
           <h3>1 · Slot tetap</h3>
           <div className="pz-rules">
-            {ruleRow('officers', '👑 Officer', 7)}
+            <div className="pz-rule">
+              <div className="pz-rule-head">
+                <b>👑 Officer dari Position</b>
+                <span className={`pill ${officerCount === 7 ? 'pill-ok' : 'pill-warn'}`}>{`${officerCount}/7`}</span>
+              </div>
+              <div className="pz-chips">
+                {positions.map(([p, n]) => {
+                  const on = (rules.officer_positions || []).some((x) => x.toLowerCase() === p.toLowerCase())
+                  return (
+                    <button
+                      key={p}
+                      className={`pz-pos ${on ? 'is-on' : ''}`}
+                      disabled={busy}
+                      title={byPosition.get(p).map((m) => m.name).join(', ')}
+                      onClick={() => savePositions(on ? rules.officer_positions.filter((x) => x.toLowerCase() !== p.toLowerCase()) : [...(rules.officer_positions || []), p])}
+                    >
+                      {on ? '☑' : '☐'} <span className="notranslate">{p}</span> <span className="pz-rank">{n}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {(rules.officer_positions || []).length > 0 && (
+                <div className="pz-chips">
+                  {posOfficers.map((m) => (
+                    <span key={m.id} className="pz-chip pz-officer">
+                      <JobIcon m={m} size={16} />
+                      <span className="notranslate">{m.name}</span>
+                      <span className="pz-rank notranslate">{m.position}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="muted small">Centang Position yang dihitung officer. Ikut berubah otomatis setiap import member.</div>
+            </div>
+            {ruleRow('officers', '👑 Officer tambahan (manual)', Math.max(0, 7 - posOfficers.length))}
             {ruleRow('fixed_priests', '✚ Priest fix', 2, isPriest)}
             {ruleRow('fixed_tanks', '🛡 Tank fix', 2)}
             <div className="pz-rule">
@@ -510,7 +561,7 @@ export default function PzFormula({ ev, secs, onApplied }) {
       {pick && (
         <MemberPicker
           title={{ officers: 'Pilih officer', fixed_priests: 'Pilih priest fix', fixed_tanks: 'Pilih tank fix' }[pick.key]}
-          excludeIds={new Set([...(rules.officers || []), ...(rules.fixed_priests || []), ...(rules.fixed_tanks || [])])}
+          excludeIds={new Set([...(rules.officers || []), ...posOfficers.map((m) => m.id), ...(rules.fixed_priests || []), ...(rules.fixed_tanks || [])])}
           onClose={() => setPick(null)}
           onPick={(id) => {
             const key = pick.key

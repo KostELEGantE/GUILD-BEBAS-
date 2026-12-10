@@ -1417,3 +1417,5 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .pz-no { color: var(--red); font-weight: 800; }
 .pz-wait { color: #f5b041; font-weight: 800; }
 .pz-mini { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); }
+.pz-pos { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
+.pz-pos.is-on { border-color: rgba(227, 180, 90, .7); background: color-mix(in srgb, var(--gold) 14%, var(--panel)); }

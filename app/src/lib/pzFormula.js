@@ -109,7 +109,10 @@ export function computeFormula({ members, rules, ranking, history, week, slots }
     taken.add(id)
     picks.push({ member: m, reason, rank: rankOf.get(id) ?? null })
   }
-  ;(rules.officers || []).forEach((id) => add(id, 'officer'))
+  // officer = dipilih manual + semua member dengan Position yang dicentang
+  const pos = new Set((rules.officer_positions || []).map((x) => x.toLowerCase()))
+  const byPos = [...active.values()].filter((m) => m.position && pos.has(m.position.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
+  ;[...(rules.officers || []), ...byPos.map((m) => m.id)].forEach((id) => add(id, 'officer'))
   ;(rules.fixed_priests || []).forEach((id) => add(id, 'priest_fix'))
   ;(rules.fixed_tanks || []).forEach((id) => add(id, 'tank_fix'))
 
