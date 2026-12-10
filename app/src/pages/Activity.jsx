@@ -1,4 +1,4 @@
-import { glEligibleAt } from '../lib/util.js'
+import { glEligibleAt, inGuildAt } from '../lib/util.js'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
@@ -234,13 +234,13 @@ function GlDetail({ g, members, att, stats, meta, search, weekAfk, onBack, onCha
     // yang tidak ada di hasil war: absen / izin / hadir tanpa hasil (hanya saat lihat semua peta)
     if (map === 'all' && stats.length)
       for (const m of members) {
-        if (!m.active || seen.has(`m${m.id}`) || !glEligibleAt(m, g.s.starts_at)) continue
+        if (!inGuildAt(m, g.s.starts_at) || seen.has(`m${m.id}`) || !glEligibleAt(m, g.s.starts_at)) continue
         const a = att.find((x) => x.member_id === m.id)?.status
         out.set(`m${m.id}`, { key: `m${m.id}`, m, name: m.name, job: m.class, st: null, maps: [], score: null, status: a === 'excused' ? 'excused' : 'missed', score: a === 'excused' ? null : 0 })
       }
     if (map === 'all' && !stats.length && att.length)
       for (const m of members) {
-        if (!m.active || att.some((x) => x.member_id === m.id) || !glEligibleAt(m, g.s.starts_at)) continue
+        if (!inGuildAt(m, g.s.starts_at) || att.some((x) => x.member_id === m.id) || !glEligibleAt(m, g.s.starts_at)) continue
         out.set(`m${m.id}`, { key: `m${m.id}`, m, name: m.name, job: m.class, st: null, maps: [], score: 0, status: 'missed' })
       }
     if (map === 'all')
@@ -832,7 +832,8 @@ export default function Activity() {
           const st = d.stats.get(s.id)
           // GL yang punya hasil war: tidak ada di hasil = tidak ikut war (status sendiri, bukan AFK; kecuali izin)
           // member baru (< 36 jam saat GL itu) belum boleh ikut GL: tidak dihitung absen
-          const eligible = glEligibleAt(m, s.starts_at)
+          // hanya yang masih member saat GL itu (yang sudah keluar sebelumnya tidak dihitung absen)
+          const eligible = glEligibleAt(m, s.starts_at) && inGuildAt(m, s.starts_at)
           const missed = eligible && !st && withStatsSessions.has(s.id) && d.att.get(s.id) !== 'excused'
           const noshow = eligible && !st && !missed && !d.att.get(s.id) && withAttSessions.has(s.id)
           // tidak tercatat: ditampilkan, tapi tidak dihitung absen (catatan GL tanpa hasil war berasal dari papan party, bisa tidak lengkap)

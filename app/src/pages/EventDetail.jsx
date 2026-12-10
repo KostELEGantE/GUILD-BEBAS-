@@ -14,6 +14,8 @@ import GroupChip from '../components/GroupChip.jsx'
 import JobIcon from '../components/JobIcon.jsx'
 import ScreenshotFill from '../components/ScreenshotFill.jsx'
 import StrategyBoard from '../components/StrategyBoard.jsx'
+import PzFormula from '../components/PzFormula.jsx'
+import GUILD from '../guild.js'
 
 // Kolom seimbang: 8 party jadi 4+4 (bukan 6+2), 10 jadi 5+5, dst. Batas kolom tetap mengikuti lebar layar.
 const balancedCols = (n) => {
@@ -1270,6 +1272,10 @@ export default function EventDetail({ id, initialTab }) {
                     )}
                   </ul>
                 </div>
+              )}
+
+              {GUILD.pzFormula && isMod && isBoard && ev.mode === 'polarity_zone' && (
+                <PzFormula ev={ev} secs={secs} onApplied={() => Promise.all([loadSignups(), loadParties()])} />
               )}
 
               {secs.map((sec, i) => (

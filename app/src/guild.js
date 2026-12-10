@@ -22,6 +22,8 @@ const GUILDS = {
     cfProject: 'guild-syndicate',
     repo: 'KostELEGantE/GUILD-SYNDICATE',
     discord: 'https://discord.gg/A53fbWUMNJ',
+    // formula party Polarity Zone: officer + priest fix + priest rotasi + tank fix + rank damage Mirror World
+    pzFormula: true,
   },
 }
 

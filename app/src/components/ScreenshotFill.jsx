@@ -8,7 +8,7 @@ import { tr } from '../lib/i18n.js'
 const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
 
 let tessPromise
-function loadTesseract() {
+export function loadTesseract() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract)
   tessPromise ??= new Promise((resolve, reject) => {
     const s = document.createElement('script')

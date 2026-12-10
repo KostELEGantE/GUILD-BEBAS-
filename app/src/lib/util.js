@@ -120,7 +120,7 @@ export function debounce(fn, ms = 150) {
 }
 // Link Discord guild (BEBAS / SYNDICATE), dari guild.js
 export const DISCORD_URL = GUILD.discord
-export const APP_VERSION = '2.40'
+export const APP_VERSION = '2.41'
 // class yang bisa dipilih saat mendaftarkan karakter
 export const CLASSES = [
   'Lord Knight', 'Paladin', 'High Wizard', 'Professor', 'Scholar', 'High Priest', 'Champion', 'Sniper',
@@ -139,6 +139,8 @@ export const newMemberHoursLeft = (m, now = Date.now()) => {
   return h > 0 ? Math.ceil(h) : 0
 }
 /** Boleh ikut GL pada waktu t? (belum 36 jam = belum boleh) */
+/** Masih member guild pada waktu t? (aktif sekarang, atau masih ada di import member setelah t) */
+export const inGuildAt = (m, t) => !!m && (m.active || (!!m.last_import_at && new Date(m.last_import_at) >= new Date(t)))
 export const glEligibleAt = (m, t) => {
   const r = glReadyAt(m)
   return !r || new Date(t) >= r

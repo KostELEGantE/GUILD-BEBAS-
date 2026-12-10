@@ -1368,3 +1368,45 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 
 /* v2.40 — owner ditanya soal data GL lebih dari 4 bulan */
 .banner.gl-old { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-color: rgba(245, 158, 11, .45); }
+
+/* v2.41 — formula party Polarity Zone */
+.pz-formula { display: grid; gap: 10px; }
+.pz-formula h3 { margin: 6px 0 0; font-size: 14px; }
+.pz-toggle { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pz-toggle h2 { margin: 0; }
+.pz-week { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pz-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.pz-rule { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; background: var(--panel-2); }
+.pz-rule-head { display: flex; align-items: center; gap: 8px; }
+.pz-rule-head .btn { margin-left: auto; }
+.pz-num { width: 64px; }
+.pz-chips, .pz-result { display: flex; flex-wrap: wrap; gap: 6px; }
+.pz-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+.pz-chip.is-off { opacity: .55; }
+.pz-x { all: unset; cursor: pointer; color: var(--muted); padding: 0 2px; font-weight: 700; }
+.pz-x:hover { color: var(--red); }
+.pz-rank { color: var(--muted); font-size: 11px; }
+.pz-input { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pz-input textarea { flex: 1 1 320px; min-height: 40px; }
+.pz-draft { display: grid; gap: 8px; }
+.pz-draft-table { max-height: 420px; overflow: auto; }
+.pz-draft tr.pz-bad td { background: rgba(239, 107, 107, .10); }
+.pz-draft tr.pz-guess td { background: rgba(245, 158, 11, .08); }
+.pz-name { width: 170px; }
+.pz-flag { margin-left: 4px; color: #f5b041; }
+.pz-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pz-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.pz-officer { border-color: rgba(227, 180, 90, .6); }
+.pz-priest { border-color: rgba(63, 182, 122, .7); }
+.pz-rot { border-color: rgba(63, 182, 122, .45); border-style: dashed; }
+.pz-tank { border-color: rgba(90, 169, 255, .7); }
+.pz-dmg { border-color: rgba(239, 107, 107, .45); }
+.pz-rule { align-content: start; }
+.pz-chips, .pz-result { align-items: center; align-content: flex-start; }
+.pz-check { display: grid; gap: 6px; }
+.pz-check-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.pz-check-name { flex: 1; font-weight: 600; }
+.pz-check-row.is-done { border-color: rgba(63, 182, 122, .55); }
+.pz-check-row.is-skip { border-color: rgba(239, 107, 107, .55); opacity: .85; }
+.btn-danger.is-on { background: rgba(239, 107, 107, .15); }
+.pz-remind { border-color: rgba(245, 158, 11, .45); }
