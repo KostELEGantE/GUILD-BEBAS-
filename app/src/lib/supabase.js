@@ -28,3 +28,17 @@ export async function q(promise) {
   if (error) throw new Error(error.message)
   return data
 }
+
+/**
+ * Ambil SEMUA baris, halaman per halaman. Server Supabase membatasi 1.000 baris per permintaan,
+ * jadi query yang bisa tumbuh besar (hasil war, absen, slot party) wajib lewat sini.
+ * make(from, to) harus mengembalikan query baru dengan urutan tetap (.order) dan .range(from, to).
+ */
+export async function qAll(make, page = 1000) {
+  const out = []
+  for (let from = 0; ; from += page) {
+    const rows = await q(make().range(from, from + page - 1))
+    out.push(...rows)
+    if (rows.length < page) return out
+  }
+}

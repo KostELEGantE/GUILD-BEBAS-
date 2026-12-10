@@ -2,7 +2,7 @@ import NewMemberBadge from '../components/NewMemberBadge.jsx'
 import TitleBadge from '../components/TitleBadge.jsx'
 import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase, q, rpc } from '../lib/supabase.js'
+import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
 import {
   modeOf, ROLES, STATUS_LABEL, fmtDate, fmtNum, isOnline, navigate, groupColor, toLocalInput, sectionsOf, defaultPartyName, debounce,
@@ -1539,7 +1539,7 @@ function WarHistory({ board }) {
         supabase.from('events').select('id, title, starts_at, status').eq('parent_id', board.id).order('starts_at', { ascending: false }).limit(100),
       )
       const ids = sessions.map((s) => s.id)
-      const att = ids.length ? await q(supabase.from('attendance').select('event_id, status').in('event_id', ids)) : []
+      const att = ids.length ? await qAll(() => supabase.from('attendance').select('event_id, member_id, status').in('event_id', ids).order('event_id').order('member_id')) : []
       const cnt = {}
       for (const a of att) {
         cnt[a.event_id] ??= { present: 0, absent: 0, excused: 0 }

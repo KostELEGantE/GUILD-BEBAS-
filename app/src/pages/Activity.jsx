@@ -1,6 +1,6 @@
 import { glEligibleAt } from '../lib/util.js'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { supabase, q, rpc } from '../lib/supabase.js'
+import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
 import { tr } from '../lib/i18n.js'
 import { parseWarResult, isIdle, mapAverages, activityScore, playerRole, autoRole, objectivesOf, ROLES, ROLE_LABEL, ROLE_KEYS, OBJECTIVE_KEYS, enemySummary, detectMap, LOW_SCORE } from '../lib/warResult.js'
@@ -642,6 +642,64 @@ const MapTags = ({ maps }) => (
     ))}
   </span>
 )
+/** Aktivitas hanya memuat GL 4 bulan terakhir (awal bulan, 4 bulan lalu). Data lebih lama tetap di database. */
+export const GL_KEEP_MONTHS = 4
+const glSince = () => {
+  const d = new Date()
+  return new Date(d.getFullYear(), d.getMonth() - GL_KEEP_MONTHS, 1)
+}
+
+/** Untuk owner: tanya apakah data GL bulan yang sudah lebih dari 4 bulan mau dihapus atau disimpan */
+function OldGlPrompt() {
+  const { isSuper, toast } = useApp()
+  const [run, busy] = useAction()
+  const [months, setMonths] = useState([])
+  const load = useCallback(async () => {
+    try {
+      setMonths((await rpc('gl_old_months')) || [])
+    } catch {
+      setMonths([])
+    }
+  }, [])
+  useEffect(() => {
+    if (isSuper) load()
+  }, [isSuper, load])
+  if (!isSuper || !months.length) return null
+  const m = months[0]
+  const label = new Date(m.month + 'T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+  const purge = () => {
+    if (!confirm(`Hapus PERMANEN semua data Guild League ${label}?\n\n${m.sessions} sesi · ${m.war_rows} baris hasil war · ${m.att_rows} baris absen.\n\nData yang sudah dihapus tidak bisa dikembalikan.`)) return
+    run(async () => {
+      await rpc('purge_gl_month', { p_month: m.month })
+      await load()
+    }, `Data GL ${label} dihapus`)
+  }
+  const keep = () =>
+    run(async () => {
+      await rpc('keep_gl_month', { p_month: m.month })
+      await load()
+    }, `Data GL ${label} disimpan`)
+  return (
+    <div className="banner gl-old">
+      <div>
+        <b>{`📦 Data Guild League ${label} sudah lebih dari ${GL_KEEP_MONTHS} bulan`}</b>
+        <div className="small muted">
+          {`${m.sessions} sesi · ${m.war_rows.toLocaleString('id-ID')} baris hasil war · ${m.att_rows.toLocaleString('id-ID')} baris absen. Sudah tidak tampil di halaman ini. Hapus dari database, atau simpan saja?`}
+          {months.length > 1 ? ` (masih ada ${months.length - 1} bulan lain setelah ini)` : ''}
+        </div>
+      </div>
+      <div className="row gap-sm">
+        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={keep}>
+          Simpan
+        </button>
+        <button className="btn btn-danger btn-sm" disabled={busy} onClick={purge}>
+          Hapus permanen
+        </button>
+      </div>
+    </div>
+  )
+}
+
 const dateFmt = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 export default function Activity() {
@@ -683,15 +741,16 @@ export default function Activity() {
         .select('id, title, starts_at, mode, parent_id')
         .not('parent_id', 'is', null)
         .eq('mode', 'guild_league')
+        .gte('starts_at', glSince().toISOString())
         .order('starts_at', { ascending: false })
-        .limit(60),
+        .limit(200),
     )
     const ids = ss.map((s) => s.id)
     const [a, w, mm] = ids.length
       ? await Promise.all([
-          q(supabase.from('attendance').select('event_id, member_id, status').in('event_id', ids)),
-          q(supabase.from('war_stats').select('*').in('event_id', ids)),
-          q(supabase.from('war_maps').select('*').in('event_id', ids)).catch(() => []),
+          qAll(() => supabase.from('attendance').select('event_id, member_id, status').in('event_id', ids).order('event_id').order('member_id')),
+          qAll(() => supabase.from('war_stats').select('*').in('event_id', ids).order('event_id').order('map').order('name')),
+          qAll(() => supabase.from('war_maps').select('*').in('event_id', ids).order('event_id').order('map')).catch(() => []),
         ])
       : [[], [], []]
     setMapsMeta(mm)
@@ -944,6 +1003,7 @@ export default function Activity() {
 
   return (
     <div className="stack">
+      <OldGlPrompt />
       <div className="page-head">
         <div>
           <h1>
@@ -951,7 +1011,7 @@ export default function Activity() {
           </h1>
           <p className="muted">
             Cek siapa yang aktif di Guild League dari kehadiran dan hasil war di game (kill, damage, heal). Pemain yang masuk peta tapi tidak
-            melakukan apa-apa ditandai AFK.
+            melakukan apa-apa ditandai AFK. Data yang dimuat: 4 bulan terakhir.
           </p>
         </div>
         {isAdmin && (
@@ -1292,6 +1352,13 @@ export default function Activity() {
 }
 
 /** Moderator: tempel / upload tabel hasil war (Main & Sub) → simpan statistik + kehadiran */
+// Urutan kolom saat menampilkan ulang hasil war tersimpan (dibaca lagi oleh parseWarResult)
+const WAR_HEAD = [
+  ['Guild', 'guild'], ['Player', 'name'], ['Job', 'job'], ['Kill', 'kills'], ['Assist', 'assists'], ['Player Damage', 'player_dmg'],
+  ['Building Damage', 'building_dmg'], ['Heal', 'heal'], ['Endure', 'endure'], ['Deaths', 'deaths'], ['Revive', 'revives'],
+  ['Monster', 'monsters'], ['Flag Repair', 'flag_repair'], ['Boss Kill', 'boss_kills'], ['Boss Damage', 'boss_dmg'],
+]
+
 function ImportWar({ sessions, statSessions, onClose, onDone }) {
   const { members, toast } = useApp()
   const [run, busy] = useAction()
@@ -1307,6 +1374,47 @@ function ImportWar({ sessions, statSessions, onClose, onDone }) {
   const isNew = String(sid).startsWith('new:')
   const atOf = (sl) => newAt[sl.key] ?? sl.at
   const [maps, setMaps] = useState({ main: '', sub: '' })
+  // hasil war yang sudah tersimpan untuk sesi terpilih, ditampilkan lagi di kotak supaya kelihatan sudah terisi
+  const [saved, setSaved] = useState({ main: '', sub: '' })
+  const [savedN, setSavedN] = useState({ main: 0, sub: 0 })
+  const pickedId = !isNew && picked ? picked.id : null
+  useEffect(() => {
+    let alive = true
+    const fill = (text) => (x) => ({ main: x.main === saved.main ? text.main : x.main, sub: x.sub === saved.sub ? text.sub : x.sub })
+    if (!pickedId || !statSessions.has(pickedId)) {
+      const empty = { main: '', sub: '' }
+      setMaps(fill(empty))
+      setSaved(empty)
+      setSavedN({ main: 0, sub: 0 })
+      return
+    }
+    ;(async () => {
+      try {
+        const [rows, metas] = await Promise.all([
+          qAll(() => supabase.from('war_stats').select('*').eq('event_id', pickedId).order('player_dmg', { ascending: false }).order('name')),
+          q(supabase.from('war_maps').select('map, our_guild').eq('event_id', pickedId)),
+        ])
+        if (!alive) return
+        const text = { main: '', sub: '' }
+        const n = { main: 0, sub: 0 }
+        for (const k of ['main', 'sub']) {
+          const rs = rows.filter((r) => r.map === k)
+          if (!rs.length) continue
+          const gname = metas.find((m) => m.map === k)?.our_guild || 'Guild'
+          text[k] = [WAR_HEAD.map((h) => h[0]).join('\t'), ...rs.map((r) => WAR_HEAD.map(([, f]) => (f === 'guild' ? gname : r[f] ?? 0)).join('\t'))].join('\n')
+          n[k] = rs.length
+        }
+        setMaps(fill(text))
+        setSaved(text)
+        setSavedN(n)
+      } catch {}
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickedId])
+  const isSaved = (k) => !!saved[k] && maps[k] === saved[k]
   const [guild, setGuild] = useState('')
   const [markAtt, setMarkAtt] = useState(true)
   const names = useMemo(() => new Set(members.map((m) => m.name.toLowerCase())), [members])
@@ -1343,7 +1451,12 @@ function ImportWar({ sessions, statSessions, onClose, onDone }) {
       const eventId = isNew ? await rpc('create_gl_session', { p_played_at: new Date(atOf(slot)).toISOString() }) : Number(sid)
       let total = 0
       const unmatched = new Set()
+      if (!isNew && ['main', 'sub'].every((k) => !maps[k].trim() || isSaved(k))) {
+        toast('Tidak ada perubahan: hasil war sesi ini sudah tersimpan')
+        return
+      }
       for (const k of ['main', 'sub']) {
+        if (isSaved(k)) continue // data lama yang ditampilkan ulang, tidak perlu disimpan lagi
         const rows = ours(k)
         if (!rows.length) continue
         const r = await rpc('import_war_stats', { p_event_id: eventId, p_map: k, p_rows: rows, p_meta: enemySummary(parsed[k].rows, g) })
@@ -1352,7 +1465,7 @@ function ImportWar({ sessions, statSessions, onClose, onDone }) {
       }
       if (markAtt) {
         // kehadiran dari semua peta yang tersimpan untuk sesi ini (main + sub)
-        const all = await q(supabase.from('war_stats').select('name').eq('event_id', eventId))
+        const all = await qAll(() => supabase.from('war_stats').select('name').eq('event_id', eventId).order('map').order('name'))
         await rpc('import_attendance', { p_event_id: eventId, p_names: all.map((x) => x.name), p_filename: 'hasil war (aktivitas)' })
       }
       await onDone()
@@ -1402,7 +1515,7 @@ function ImportWar({ sessions, statSessions, onClose, onDone }) {
             </label>
           )}
           {picked && statSessions.has(picked.id) && (
-            <div className="banner small">{`${glStage(picked.starts_at)} ${glLabel(picked.starts_at)} sudah punya hasil war. Kalau disimpan lagi, data peta yang ditempel akan diganti.`}</div>
+            <div className="banner small">{`${glStage(picked.starts_at)} ${glLabel(picked.starts_at)} sudah punya hasil war (ditampilkan di kotak di bawah). Untuk mengganti, tempel tabel baru dari game di kotak Main / Sub lalu Simpan. Kotak yang tidak diubah tidak ikut disimpan ulang.`}</div>
           )}
         </div>
         <label className="field act-pick-all">
@@ -1421,8 +1534,19 @@ function ImportWar({ sessions, statSessions, onClose, onDone }) {
             <div key={k} className="field">
               <span>
                 <MapTag k={k} /> {k === 'main' ? 'Hasil Main (tempel tabel atau pilih file)' : 'Hasil Sub (tempel tabel atau pilih file)'}
+                {isSaved(k) ? (
+                  <span className="pill pill-green act-saved-pill" title="Data ini sudah tersimpan. Tempel tabel baru untuk menggantinya.">
+                    {`✓ Tersimpan · ${savedN[k]} pemain`}
+                  </span>
+                ) : saved[k] && maps[k] !== saved[k] ? (
+                  <span className="pill pill-warn act-saved-pill" title="Isi kotak berbeda dari yang tersimpan. Klik Simpan untuk mengganti.">
+                    ✎ Diubah, belum disimpan
+                  </span>
+                ) : !maps[k].trim() && pickedId && statSessions.has(pickedId) ? (
+                  <span className="pill act-saved-pill muted">Belum diisi</span>
+                ) : null}
               </span>
-              <textarea rows={5} value={maps[k]} placeholder="Guild	Player	Job	Kill	Assist	…" onChange={(e) => setMaps((x) => ({ ...x, [k]: e.target.value }))} />
+              <textarea rows={5} className={isSaved(k) ? 'act-saved' : ''} value={maps[k]} placeholder="Guild	Player	Job	Kill	Assist	…" onChange={(e) => setMaps((x) => ({ ...x, [k]: e.target.value }))} />
               <div className="act-paste-row">
                 <button
                   type="button"

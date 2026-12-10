@@ -1,6 +1,6 @@
 import { DISCORD_URL } from '../lib/util.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { supabase, q } from '../lib/supabase.js'
+import { supabase, q, qAll } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
 import { MODES, STATUS_LABEL, CUSTOM_COLOR, modeOf, fmtDate, toLocalInput, navigate, sectionsOf } from '../lib/util.js'
 
@@ -15,7 +15,7 @@ export default function Events() {
     try {
       const [ev, su] = await Promise.all([
         q(supabase.from('events').select('*').order('starts_at', { ascending: false }).limit(200)),
-        q(supabase.from('event_signups').select('event_id, member_id, party_no')),
+        qAll(() => supabase.from('event_signups').select('event_id, member_id, party_no').order('id')),
       ])
       setEvents(ev)
       setSignups(su)

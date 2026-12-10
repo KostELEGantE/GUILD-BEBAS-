@@ -1361,3 +1361,10 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .party-card.party-swap-target::after { content: attr(data-swap-label); position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; border-radius: inherit; background: color-mix(in srgb, var(--panel) 72%, transparent); color: var(--gold-2); font-weight: 800; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .12s; }
 .party-card.party-swap-target:hover::after, .party-card.party-swap-target.drop-over::after { opacity: 1; }
 .party-card.party-swap-target.drop-over { outline-style: solid; }
+
+/* v2.40 — hasil war tersimpan tampil lagi di kotak import */
+.act-saved-pill { margin-left: 6px; vertical-align: 1px; font-size: 11px; }
+.act-maps textarea.act-saved { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); background: color-mix(in srgb, var(--green) 6%, var(--panel)); }
+
+/* v2.40 — owner ditanya soal data GL lebih dari 4 bulan */
+.banner.gl-old { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-color: rgba(245, 158, 11, .45); }
