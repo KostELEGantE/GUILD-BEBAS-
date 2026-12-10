@@ -1419,3 +1419,68 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .pz-mini { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); }
 .pz-pos { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
 .pz-pos.is-on { border-color: rgba(227, 180, 90, .7); background: color-mix(in srgb, var(--gold) 14%, var(--panel)); }
+
+/* Polarity: pilih officer & priest rotasi manual */
+.pz-rule-wide { grid-column: 1 / -1; }
+.pz-cands { max-height: 220px; overflow: auto; }
+.pz-pick { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px dashed var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
+.pz-pick.is-on { border-style: solid; border-color: var(--gold, #e0b45a); background: rgba(224, 180, 90, .14); font-weight: 600; }
+.pz-pick.is-off { opacity: .6; }
+.pz-pick:disabled { cursor: default; }
+.pz-box { font-size: 13px; }
+.pz-box-btn { background: none; border: 0; color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.pz-box-btn:disabled { opacity: .5; cursor: default; }
+.pz-check-row.is-sel { border-color: rgba(224, 180, 90, .6); background: rgba(224, 180, 90, .08); }
+.pz-check-row .pz-check-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pz-warn-txt { color: #f0a35b; }
+.pz-rot-bar { align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.pz-dmg-rank { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; color: #ffb36b; background: rgba(255, 140, 60, .14); border: 1px solid rgba(255, 140, 60, .4); vertical-align: middle; }
+.pz-cp { color: var(--muted); white-space: nowrap; }
+.pz-input { flex-wrap: wrap; border-radius: 12px; transition: background .15s; }
+.pz-drop { flex: 1 1 100%; border: 2px dashed var(--line); border-radius: 12px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+.pz-input.is-drop .pz-drop { border-color: var(--gold, #e0b45a); color: var(--text); background: rgba(224, 180, 90, .12); }
+/* panel "Belum bergabung" lebih lebar, CP & ikon lebih jelas */
+@media (min-width: 901px) {
+  .event-layout { grid-template-columns: minmax(0, 1fr) 380px; }
+}
+.side-item { gap: 10px; padding: 8px 4px; }
+.side-item .job-icon.job-img { width: 42px !important; height: 42px !important; }
+.side-item .slot-info { min-width: 0; flex: 1; }
+.side-item .slot-name { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 14px; }
+.side-item .slot-info > .small { font-size: 12.5px; white-space: normal; overflow: visible; }
+.side-item .pz-dmg-rank { margin-left: 0; }
+.pz-top-rank { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #ff7b7b; background: rgba(239, 80, 80, .14); border: 1px solid rgba(239, 80, 80, .45); }
+/* Polarity: officer disorot di papan party */
+.slot.slot-officer { border-color: #e9b949 !important; background: linear-gradient(90deg, rgba(233, 185, 73, .20), rgba(233, 185, 73, .05)) !important; box-shadow: 0 0 0 1px rgba(233, 185, 73, .55), 0 0 12px rgba(233, 185, 73, .25); }
+.slot.slot-officer .slot-name { color: #ffd772; }
+.officer-crown { margin-right: 4px; font-size: 12px; }
+.picker-rec { border-color: rgba(233, 185, 73, .55); background: rgba(233, 185, 73, .06); }
+.picker-rec-row { position: relative; }
+.picker-rec-row .picker-item { padding-right: 120px; }
+.picker-rec-row > .pz-tag { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 11px; }
+.picker-rec-row .picker-item .small.muted:last-of-type { margin-right: 6px; }
+/* Polarity: daftar lengkap rank DPS di panel kanan */
+.rank-list { display: grid; gap: 6px; }
+.rank-list-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; background: rgba(255, 140, 60, .10); border: 1px solid rgba(255, 140, 60, .4); border-radius: 10px; padding: 8px 10px; color: var(--text); cursor: pointer; text-align: left; }
+.rank-list-head b { flex: 1; }
+.rank-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.rank-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.rank-row.is-placed { opacity: .62; }
+.rank-row .slot-info { flex: 1; min-width: 0; }
+.rank-row .slot-name { font-weight: 600; }
+.rank-no { min-width: 34px; font-weight: 800; color: #ffb36b; font-size: 13px; text-align: right; }
+.rank-party { font-size: 10.5px; white-space: nowrap; }
+.rank-row.draggable { cursor: grab; }
+.slot-dmg-rank { display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 6px; font-size: 10.5px; font-weight: 800; color: #1a1206; background: #ffb36b; vertical-align: 1px; }
+.pz-locks { display: grid; gap: 5px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.pz-locks-head { align-items: center; flex-wrap: wrap; }
+.pz-lock-row { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 4px; border-radius: 8px; }
+.pz-lock-row.is-locked { background: rgba(233, 185, 73, .10); }
+.pz-lock-row select { min-width: 170px; }
+.side-panel .rank-list { flex: none; }
+.side-panel .rank-rows { overflow-y: auto; max-height: 38vh; padding-right: 2px; }
+.side-panel .side-list { min-height: 160px; }
+.join-count-btn { cursor: pointer; font-family: inherit; background: transparent; display: inline-flex; align-items: center; gap: 3px; }
+.join-count-btn .join-x { opacity: .55; font-weight: 700; }
+.join-count-btn:hover { border-color: #ef6b6b; color: #ef6b6b; }
+.join-count-btn:hover .join-x { opacity: 1; }

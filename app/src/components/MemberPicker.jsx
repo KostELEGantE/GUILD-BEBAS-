@@ -13,7 +13,7 @@ import JobIcon from './JobIcon.jsx'
  * forGroupId: dipakai di halaman Party fix. Semua pemain tampil (hanya nama + label party fix);
  * yang sudah punya party fix lain ditandai dan tidak bisa dipilih.
  */
-export default function MemberPicker({ title, excludeIds, onPick, onClose, priorityGroupIds, onPickGroup, forGroupId }) {
+export default function MemberPicker({ title, excludeIds, onlyIf, recommend, onPick, onClose, priorityGroupIds, onPickGroup, forGroupId }) {
   const { members, groupByMember, groups } = useApp()
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
@@ -22,7 +22,7 @@ export default function MemberPicker({ title, excludeIds, onPick, onClose, prior
   const list = useMemo(() => {
     const s = search.trim().toLowerCase()
     return members
-      .filter((m) => m.active && !excludeIds.has(m.id))
+      .filter((m) => m.active && !excludeIds.has(m.id) && (!onlyIf || onlyIf(m)))
       .filter((m) => !role || m.role === role)
       .filter((m) => !s || m.name.toLowerCase().includes(s) || (m.class || '').toLowerCase().includes(s))
       .sort((a, b) =>
@@ -30,7 +30,7 @@ export default function MemberPicker({ title, excludeIds, onPick, onClose, prior
           ? Number(!!groupByMember.get(a.id)) - Number(!!groupByMember.get(b.id)) || (b.gear_score || 0) - (a.gear_score || 0)
           : (b.gear_score || 0) - (a.gear_score || 0),
       )
-  }, [members, excludeIds, search, role, forGroupId, groupByMember])
+  }, [members, excludeIds, onlyIf, search, role, forGroupId, groupByMember])
 
   // sisa anggota party fix yang sudah mulai mengisi party ini
   const prio = useMemo(() => {
@@ -52,8 +52,15 @@ export default function MemberPicker({ title, excludeIds, onPick, onClose, prior
       .filter((b) => !search.trim() || b.g.name.toLowerCase().includes(search.trim().toLowerCase()) || b.items.some((m) => m.name.toLowerCase().includes(search.trim().toLowerCase())))
       .sort((a, b) => (priorityGroupIds?.has(b.g.id) ? 1 : 0) - (priorityGroupIds?.has(a.g.id) ? 1 : 0) || b.items.length - a.items.length)
   }, [groups, members, excludeIds, search, priorityGroupIds])
+  // rekomendasi formula minggu ini (Polarity) yang belum masuk party, urut sesuai formula
+  const recs = useMemo(() => {
+    if (!recommend?.length) return []
+    const inList = new Map(list.map((m) => [m.id, m]))
+    return recommend.filter((r) => inList.has(r.id)).map((r) => ({ ...r, m: inList.get(r.id) }))
+  }, [recommend, list])
+  const recIds = new Set(recs.map((r) => r.id))
   const prioIds = new Set(prio.flatMap((b) => b.items.map((m) => m.id)))
-  const rest = list.filter((m) => !prioIds.has(m.id))
+  const rest = list.filter((m) => !prioIds.has(m.id) && !recIds.has(m.id))
 
   // satu login bisa punya beberapa akun game: tandai supaya admin tahu
   const byOwner = useMemo(() => {
@@ -115,12 +122,14 @@ export default function MemberPicker({ title, excludeIds, onPick, onClose, prior
         </div>
         <div className="row gap-sm">
           <input autoFocus placeholder="Cari nama / class…" value={search} onChange={(e) => setSearch(e.target.value)} className="grow" />
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="">Semua role</option>
-            {ROLES.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
+          {!onlyIf && (
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="">Semua role</option>
+              {ROLES.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          )}
         </div>
         {onPickGroup && (
           <div className="tabs picker-tabs">
@@ -152,6 +161,20 @@ export default function MemberPicker({ title, excludeIds, onPick, onClose, prior
         ) : (
         <div className="picker-list">
           {list.length === 0 && <p className="muted small pad">Tidak ada member yang cocok (atau semua sudah masuk party).</p>}
+          {recs.length > 0 && (
+            <div className="picker-prio picker-rec">
+              <div className="picker-prio-head">
+                <b className="small">{`⭐ Rekomendasi minggu ini · ${recs.length} belum masuk party`}</b>
+              </div>
+              {recs.map((r) => (
+                <div key={r.id} className="picker-rec-row">
+                  {item(r.m)}
+                  <span className={`pz-tag ${r.cls || ''}`}>{`${r.label || ''}${r.rank != null ? ` #${r.rank}` : ''}`}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {recs.length > 0 && (prio.length > 0 || rest.length > 0) && <div className="picker-sep small muted">Lainnya</div>}
           {prio.map((b) => (
             <div key={b.g.id} className="picker-prio">
               <div className="picker-prio-head">

@@ -4,9 +4,10 @@ import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import MemberPicker from './MemberPicker.jsx'
 import JobIcon from './JobIcon.jsx'
 import { loadTesseract } from './ScreenshotFill.jsx'
-import { arrangeParties, computeFormula, fmtDamage, isPriest, matchMember, parseRanking, shiftWeek, weekOf } from '../lib/pzFormula.js'
+import { arrangeParties, computeFormula, fmtDamage, isPriest, isTank, matchMember, parseRanking, shiftWeek, weekOf } from '../lib/pzFormula.js'
+import { fmtNum } from '../lib/util.js'
 
-const REASON = {
+export const REASON = {
   officer: ['👑 Officer', 'pz-officer'],
   priest_fix: ['✚ Priest fix', 'pz-priest'],
   priest_rot: ['🔄 Priest rotasi', 'pz-rot'],
@@ -139,7 +140,7 @@ function PriestHistory({ members, history, rules, week, rotation }) {
 }
 
 /** Panel formula Polarity Zone: aturan, ranking Mirror World, hasil, dan susun otomatis */
-export default function PzFormula({ ev, secs, onApplied }) {
+export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions = [], boardParty = new Map() }) {
   const { members, toast } = useApp()
   const [run, busy] = useAction()
   const [week, setWeek] = useState(weekOf())
@@ -178,11 +179,38 @@ export default function PzFormula({ ev, secs, onApplied }) {
     return g
   }, [active])
   const positions = useMemo(() => [...byPosition.entries()].map(([p, ms]) => [p, ms.length]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), [byPosition])
-  const posOfficers = useMemo(() => {
+  const officerIds = rules?.officers || []
+  // calon officer: member dengan Position yang dicentang (kosong = semua Position selain Member)
+  const officerCands = useMemo(() => {
     const on = new Set((rules?.officer_positions || []).map((x) => x.toLowerCase()))
-    return active.filter((m) => m.position && on.has(m.position.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
+    return active
+      .filter((m) => m.position && (on.size ? on.has(m.position.toLowerCase()) : m.position.toLowerCase() !== 'member'))
+      .sort((a, b) => a.position.localeCompare(b.position) || a.name.localeCompare(b.name))
   }, [active, rules])
-  const officerCount = new Set([...(rules?.officers || []).filter((id) => byId.get(id)?.active), ...posOfficers.map((m) => m.id)]).size
+  const officerExtra = officerIds.filter((id) => !officerCands.some((m) => m.id === id))
+  const toggleOfficer = (id) => {
+    if (officerIds.includes(id)) return saveRules({ ...rules, officers: officerIds.filter((x) => x !== id) })
+    if (officerIds.length >= 7) return toast('Officer sudah 7/7. Batalkan satu dulu.', 'error')
+    saveRules({ ...rules, officers: [...officerIds, id] })
+  }
+  const lock = rules?.officer_lock || {}
+  const saveLock = (next, msg = 'Kunci party officer disimpan') =>
+    run(async () => {
+      await rpc('set_pz_officer_lock', { p_lock: next })
+      setRules((r) => ({ ...r, officer_lock: next }))
+    }, msg)
+  const setLock = (id, partyNo) => {
+    const next = { ...lock }
+    if (partyNo) next[String(id)] = Number(partyNo)
+    else delete next[String(id)]
+    saveLock(next)
+  }
+  const lockFromBoard = () => {
+    const next = {}
+    for (const id of officerIds) if (boardParty.get(id)) next[String(id)] = boardParty.get(id)
+    saveLock(next, `${Object.keys(next).length} officer dikunci sesuai papan sekarang`)
+  }
+  const fmtW = (w) => new Date(w + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
   const savePositions = (list) =>
     run(async () => {
       await rpc('set_pz_officer_positions', { p_positions: list })
@@ -193,6 +221,7 @@ export default function PzFormula({ ev, secs, onApplied }) {
     run(async () => {
       await rpc('set_pz_rules', { p_officers: next.officers, p_priests: next.fixed_priests, p_tanks: next.fixed_tanks, p_rotation: next.rotation_size })
       setRules(next)
+      window.dispatchEvent(new Event('pz-rules-saved'))
     }, 'Aturan Polarity disimpan')
 
   const toDraft = (rows) =>
@@ -200,21 +229,28 @@ export default function PzFormula({ ev, secs, onApplied }) {
       const m = matchMember(r.name, active)
       return { ...r, member_id: m?.member.id ?? null, sure: !!m?.sure }
     })
-  const readShot = async (file) => {
-    if (!file) return
+  // baca satu atau beberapa screenshot ranking (urutan file = urutan scroll), digabung lalu dibaca sekali
+  const readShots = async (files) => {
+    const imgs = [...(files || [])].filter((f) => f && f.type?.startsWith('image/'))
+    if (!imgs.length) return toast('Pilih file gambar (PNG / JPG)', 'error')
     try {
       setOcr(0)
-      const text = await ocrRanking(file, setOcr)
+      let text = ''
+      for (let i = 0; i < imgs.length; i++) {
+        text += (await ocrRanking(imgs[i], (pc) => setOcr(Math.round((i * 100 + pc) / imgs.length)))) + '\n'
+      }
       const rows = parseRanking(text)
       if (!rows.length) throw new Error('Tidak ada nama + damage yang terbaca dari gambar ini')
       setDraft(toDraft(rows))
-      toast(`${rows.length} baris terbaca, cek dulu sebelum disimpan`)
+      toast(`${rows.length} baris terbaca dari ${imgs.length} gambar, cek dulu sebelum disimpan`)
     } catch (e) {
       toast(e.message || String(e), 'error')
     } finally {
       setOcr(null)
     }
   }
+  const readShot = (file) => readShots([file])
+  const [dropOver, setDropOver] = useState(false)
   const readText = () => {
     const rows = parseRanking(pasteText)
     if (!rows.length) return toast('Format tidak dikenali. Contoh per baris: "YonnieZ 12.0B"', 'error')
@@ -227,20 +263,47 @@ export default function PzFormula({ ev, secs, onApplied }) {
       await rpc('save_mw_ranking', { p_week: week, p_rows: rows })
       setDraft(null)
       await load()
+      window.dispatchEvent(new Event('pz-ranking-saved'))
     }, 'Ranking Mirror World disimpan')
 
   const ranking = draft || saved
+  const rotThis = useMemo(() => history.filter((h) => h.week === week), [history, week])
+  const rotIds = useMemo(() => rotThis.map((h) => h.member_id), [rotThis])
   const result = useMemo(
-    () => (rules ? computeFormula({ members, rules, ranking, history, week, slots }) : null),
-    [members, rules, ranking, history, week, slots],
+    () => (rules ? computeFormula({ members, rules, ranking, history, week, slots, chosenRotation: rotIds }) : null),
+    [members, rules, ranking, history, week, slots, rotIds],
   )
+  // kirim rekomendasi minggu ini ke papan (untuk daftar "Isi slot")
+  useEffect(() => {
+    onResult?.((result?.picks || []).map((p) => ({ id: p.member.id, reason: p.reason, rank: p.rank })))
+  }, [result, onResult])
+  const recTop = useMemo(() => (result ? result.recommended.slice(0, rules.rotation_size ?? 8).map((x) => x.member.id) : []), [result, rules])
+  // daftar pilihan: urut rekomendasi + yang sudah dipilih tapi tidak ada di daftar (mis. sudah keluar / jadi priest fix)
+  const rotRows = useMemo(() => {
+    if (!result) return []
+    const top = new Set(recTop)
+    const rows = result.recommended.map((x) => ({ ...x, id: x.member.id, rec: top.has(x.member.id) }))
+    const seen = new Set(rows.map((r) => r.id))
+    for (const id of rotIds) if (!seen.has(id)) rows.unshift({ member: byId.get(id), id, last: null, turns: 0, missed: false, rec: false })
+    const sel = new Set(rotIds)
+    return [...rows.filter((r) => sel.has(r.id)), ...rows.filter((r) => !sel.has(r.id))]
+  }, [result, recTop, rotIds, byId])
+  const saveRotation = (ids) =>
+    run(async () => {
+      await rpc('set_pz_rotation', { p_week: week, p_ids: ids })
+      await load()
+    }, ids.length ? `Priest rotasi minggu ini: ${ids.length} dipilih` : 'Pilihan priest rotasi dikosongkan')
+  const toggleRotation = (id) => {
+    if (rotIds.includes(id)) return saveRotation(rotIds.filter((x) => x !== id))
+    if (rotIds.length >= (rules.rotation_size ?? 8)) return toast(`Sudah ${rotIds.length}/${rules.rotation_size}. Batalkan satu dulu, atau naikkan jumlah rotasi.`, 'error')
+    saveRotation([...rotIds, id])
+  }
   const counts = useMemo(() => {
     const c = {}
     for (const p of result?.picks || []) c[p.reason] = (c[p.reason] || 0) + 1
     return c
   }, [result])
-  const usedRot = useMemo(() => new Set(history.filter((h) => h.week === week).map((h) => h.member_id)), [history, week])
-  const rotThis = useMemo(() => history.filter((h) => h.week === week), [history, week])
+  const usedRot = useMemo(() => new Set(rotIds), [rotIds])
   const prevWeek = shiftWeek(week, -1)
   const rotPrevUnchecked = useMemo(() => history.filter((h) => h.week === prevWeek && h.done == null), [history, prevWeek])
   const setDone = (h, done) =>
@@ -251,8 +314,8 @@ export default function PzFormula({ ev, secs, onApplied }) {
 
   const apply = () => {
     if (draft) return toast('Simpan dulu ranking Mirror World yang baru dibaca', 'error')
-    const { rows } = arrangeParties(result.picks, { partyCount: ev.party_count, partySize: ev.party_size, sectionStarts: secs.map((s) => s.from) })
-    if (!confirm(`Susun ulang papan ${ev.title}?\n\n${rows.length} pemain akan ditaruh ke party sesuai formula. Susunan party yang sekarang diganti (yang daftar tanpa party tetap di "Belum dapat party").\nPriest rotasi minggu ${week} ikut dicatat.`)) return
+    const { rows } = arrangeParties(result.picks, { partyCount: ev.party_count, partySize: ev.party_size, sectionStarts: secs.map((s) => s.from), locks: Object.fromEntries(Object.entries(lock).filter(([id]) => officerIds.includes(Number(id)))) })
+    if (!confirm(`Susun ulang papan ${ev.title}?\n\n${rows.length} pemain akan ditaruh ke party sesuai formula. Susunan party yang sekarang diganti (yang daftar tanpa party tetap di "Belum dapat party").\nPriest rotasi minggu ${week} ikut dicatat${result.manual ? '' : ' (memakai rekomendasi karena belum dipilih)'}.`)) return
     run(async () => {
       await rpc('apply_pz_board', { p_event_id: ev.id, p_week: week, p_rows: rows, p_rotation: result.rotation })
       await Promise.all([load(), onApplied?.()])
@@ -312,7 +375,7 @@ export default function PzFormula({ ev, secs, onApplied }) {
       {open && (
         <>
           <p className="muted small">
-            {`${officerCount} officer + ${rules.fixed_priests.length} priest fix + ${rules.rotation_size} priest rotasi + ${rules.fixed_tanks.length} tank fix, sisanya dari rank damage Mirror World. Total ${slots} slot.`}
+            {`${officerIds.length} officer + ${rules.fixed_priests.length} priest fix + ${rules.rotation_size} priest rotasi + ${rules.fixed_tanks.length} tank fix, sisanya dari rank damage Mirror World. Total ${slots} slot.`}
           </p>
           <div className="pz-week">
             <button className="btn btn-ghost btn-sm" onClick={() => setWeek(shiftWeek(week, -1))}>
@@ -331,12 +394,13 @@ export default function PzFormula({ ev, secs, onApplied }) {
 
           <h3>1 · Slot tetap</h3>
           <div className="pz-rules">
-            <div className="pz-rule">
+            <div className="pz-rule pz-rule-wide">
               <div className="pz-rule-head">
-                <b>👑 Officer dari Position</b>
-                <span className={`pill ${officerCount === 7 ? 'pill-ok' : 'pill-warn'}`}>{`${officerCount}/7`}</span>
+                <b>👑 Officer</b>
+                <span className={`pill ${officerIds.length === 7 ? 'pill-ok' : 'pill-warn'}`}>{`${officerIds.length}/7`}</span>
               </div>
               <div className="pz-chips">
+                <span className="muted small">Position officer:</span>
                 {positions.map(([p, n]) => {
                   const on = (rules.officer_positions || []).some((x) => x.toLowerCase() === p.toLowerCase())
                   return (
@@ -352,22 +416,67 @@ export default function PzFormula({ ev, secs, onApplied }) {
                   )
                 })}
               </div>
-              {(rules.officer_positions || []).length > 0 && (
-                <div className="pz-chips">
-                  {posOfficers.map((m) => (
-                    <span key={m.id} className="pz-chip pz-officer">
+              <div className="pz-chips pz-cands">
+                {officerCands.map((m) => {
+                  const on = officerIds.includes(m.id)
+                  return (
+                    <button key={m.id} className={`pz-pick ${on ? 'is-on' : ''}`} disabled={busy} onClick={() => toggleOfficer(m.id)}>
+                      <span className="pz-box">{on ? '☑' : '☐'}</span>
                       <JobIcon m={m} size={16} />
                       <span className="notranslate">{m.name}</span>
                       <span className="pz-rank notranslate">{m.position}</span>
-                    </span>
-                  ))}
+                    </button>
+                  )
+                })}
+                {officerExtra.map((id) => {
+                  const m = byId.get(id)
+                  return (
+                    <button key={id} className={`pz-pick is-on ${m?.active ? '' : 'is-off'}`} disabled={busy} onClick={() => toggleOfficer(id)} title={m?.active ? 'Position-nya bukan officer' : 'Bukan member aktif'}>
+                      <span className="pz-box">☑</span>
+                      {m && <JobIcon m={m} size={16} />}
+                      <span className="notranslate">{m?.name ?? `#${id}`}</span>
+                      <span className="pz-rank">{m?.active ? m.position || 'Member' : 'keluar'}</span>
+                    </button>
+                  )
+                })}
+                {!officerCands.length && <span className="muted small">Tidak ada member dengan Position officer.</span>}
+              </div>
+              {officerIds.length > 0 && (
+                <div className="pz-locks">
+                  <div className="row gap-sm pz-locks-head">
+                    <b className="small">🔒 Kunci party officer</b>
+                    <span className="muted small">{`${officerIds.filter((id) => lock[String(id)]).length}/${officerIds.length} dikunci`}</span>
+                    <div className="grow" />
+                    <button className="btn btn-ghost btn-sm" disabled={busy || !officerIds.some((id) => boardParty.get(id))} onClick={lockFromBoard}>
+                      Kunci sesuai papan sekarang
+                    </button>
+                  </div>
+                  {officerIds.map((id) => {
+                    const m = byId.get(id)
+                    const v = lock[String(id)] || ''
+                    return (
+                      <div key={id} className={`pz-lock-row ${v ? 'is-locked' : ''}`}>
+                        <span className="pz-lock-ic">{v ? '🔒' : '🔓'}</span>
+                        {m && <JobIcon m={m} size={16} />}
+                        <span className="notranslate grow">{m?.name ?? `#${id}`}</span>
+                        <select className="select-sm" value={v} disabled={busy} onChange={(e) => setLock(id, e.target.value)}>
+                          <option value="">Otomatis (tidak dikunci)</option>
+                          {partyOptions.map((o) => (
+                            <option key={o.no} value={o.no}>{`${o.name}`}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )
+                  })}
+                  <div className="muted small">Officer yang dikunci selalu ditaruh di party itu (slot paling atas) saat "Susun otomatis", tidak ikut berpindah.</div>
                 </div>
               )}
-              <div className="muted small">Centang Position yang dihitung officer. Ikut berubah otomatis setiap import member.</div>
+              <div className="muted small">
+                Klik nama untuk memilih / membatalkan officer (maksimal 7). Daftar diambil dari Position di roster: centang Position di atas untuk menyaring, kosong = semua Position selain Member.
+              </div>
             </div>
-            {ruleRow('officers', '👑 Officer tambahan (manual)', Math.max(0, 7 - posOfficers.length))}
             {ruleRow('fixed_priests', '✚ Priest fix', 2, isPriest)}
-            {ruleRow('fixed_tanks', '🛡 Tank fix', 2)}
+            {ruleRow('fixed_tanks', '🛡 Tank fix', 2, isTank)}
             <div className="pz-rule">
               <div className="pz-rule-head">
                 <b>🔄 Priest rotasi per minggu</b>
@@ -385,20 +494,42 @@ export default function PzFormula({ ev, secs, onApplied }) {
                 <span className="muted small">orang</span>
               </div>
               <div className="muted small">
-                Dipilih otomatis dari semua High Priest (di luar priest fix & officer): yang paling lama tidak dapat giliran didahulukan.
+                Dipilih moderator di bagian "Priest rotasi" di bawah, dari daftar rekomendasi (yang paling lama belum dapat giliran di atas).
               </div>
             </div>
           </div>
 
           <h3>2 · Ranking damage Mirror World</h3>
           {!draft && (
-            <div className="pz-input">
+            <div
+              className={`pz-input ${dropOver ? 'is-drop' : ''}`}
+              onDragOver={(e) => {
+                if ([...(e.dataTransfer?.types || [])].includes('Files')) {
+                  e.preventDefault()
+                  setDropOver(true)
+                }
+              }}
+              onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setDropOver(false)}
+              onDrop={(e) => {
+                if (!e.dataTransfer?.files?.length) return
+                e.preventDefault()
+                setDropOver(false)
+                if (ocr == null) readShots(e.dataTransfer.files)
+              }}
+            >
+              <div className="pz-drop">
+                {ocr != null
+                  ? `⏳ Membaca gambar… ${ocr}%`
+                  : dropOver
+                    ? '⬇ Lepaskan gambar di sini'
+                    : '🖼 Seret file gambar ranking ke sini — bisa beberapa sekaligus (urut dari rank teratas)'}
+              </div>
               <span className="muted small">
                 {saved.length ? `Tersimpan: ${saved.length} pemain untuk minggu ini.` : 'Belum ada ranking untuk minggu ini.'} Ganti dengan:
               </span>
               <label className="btn btn-sm">
                 {ocr != null ? `Membaca gambar… ${ocr}%` : '📷 Pilih screenshot'}
-                <input type="file" accept="image/*" hidden disabled={ocr != null} onChange={(e) => readShot(e.target.files?.[0])} />
+                <input type="file" accept="image/*" multiple hidden disabled={ocr != null} onChange={(e) => { readShots(e.target.files); e.target.value = '' }} />
               </label>
               <textarea
                 rows={2}
@@ -406,10 +537,10 @@ export default function PzFormula({ ev, secs, onApplied }) {
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
                 onPaste={(e) => {
-                  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'))
-                  if (f) {
+                  const fs = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith('image/'))
+                  if (fs.length) {
                     e.preventDefault()
-                    readShot(f)
+                    readShots(fs)
                   }
                 }}
               />
@@ -484,7 +615,7 @@ export default function PzFormula({ ev, secs, onApplied }) {
             </div>
           )}
 
-          <h3>{`Cek priest rotasi · minggu ${new Date(week + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`}</h3>
+          <h3>{`🔄 Priest rotasi · minggu ${fmtW(week)} · ${rotIds.length}/${rules.rotation_size}`}</h3>
           {rotPrevUnchecked.length > 0 && (
             <div className="banner small pz-remind">
               {`⏰ ${rotPrevUnchecked.length} priest rotasi minggu lalu belum dicek. `}
@@ -493,30 +624,62 @@ export default function PzFormula({ ev, secs, onApplied }) {
               </button>
             </div>
           )}
-          {rotThis.length ? (
-            <div className="pz-check">
-              {rotThis.map((h) => {
-                const m = byId.get(h.member_id)
-                return (
-                  <div key={h.member_id} className={`pz-check-row ${h.done === true ? 'is-done' : h.done === false ? 'is-skip' : ''}`}>
-                    {m && <JobIcon m={m} size={16} />}
-                    <span className="notranslate pz-check-name">{m?.name ?? `#${h.member_id}`}</span>
-                    <button className={`btn btn-sm ${h.done === true ? 'btn-gold' : 'btn-ghost'}`} disabled={busy} onClick={() => setDone(h, h.done === true ? null : true)}>
-                      ✓ Done
-                    </button>
-                    <button className={`btn btn-sm ${h.done === false ? 'btn-danger is-on' : 'btn-ghost'}`} disabled={busy} onClick={() => setDone(h, h.done === false ? null : false)}>
-                      ✗ Tidak ikut
-                    </button>
-                  </div>
-                )
-              })}
-              <p className="muted small">
-                {`${rotThis.filter((h) => h.done === true).length} done · ${rotThis.filter((h) => h.done === false).length} tidak ikut · ${rotThis.filter((h) => h.done == null).length} belum dicek. Yang "tidak ikut" didahulukan lagi minggu depan.`}
-              </p>
-            </div>
-          ) : (
-            <p className="muted small">Priest rotasi minggu ini tercatat setelah tombol "Susun otomatis" ditekan.</p>
-          )}
+          <div className="row gap-sm pz-rot-bar">
+            <span className={`pill ${rotIds.length === rules.rotation_size ? 'pill-ok' : 'pill-warn'}`}>
+              {rotIds.length ? `Dipilih ${rotIds.length}/${rules.rotation_size}` : 'Belum dipilih'}
+            </span>
+            <button className="btn btn-ghost btn-sm" disabled={busy || !recTop.length} onClick={() => saveRotation(recTop)}>
+              {`⭐ Pakai rekomendasi (${recTop.length})`}
+            </button>
+            {rotIds.length > 0 && (
+              <button className="btn btn-ghost btn-sm" disabled={busy || rotThis.some((h) => h.done != null)} onClick={() => saveRotation([])}>
+                Kosongkan
+              </button>
+            )}
+          </div>
+          <div className="pz-check">
+            {rotRows.map(({ member: m, id, last, turns, missed, missedWeek, rec, rank }) => {
+              const h = rotThis.find((x) => x.member_id === id)
+              const on = !!h
+              return (
+                <div key={id} className={`pz-check-row ${on ? 'is-sel' : ''} ${h?.done === true ? 'is-done' : h?.done === false ? 'is-skip' : ''}`}>
+                  <button className="pz-box-btn" disabled={busy || h?.done != null} title={h?.done != null ? 'Sudah dicek, batalkan cek dulu' : on ? 'Batalkan' : 'Pilih'} onClick={() => toggleRotation(id)}>
+                    {on ? '☑' : '☐'}
+                  </button>
+                  {m && <JobIcon m={m} size={16} />}
+                  <span className="notranslate pz-check-name">
+                    {m?.name ?? `#${id}`}
+                    {rec && !on && <span className="pz-mini pz-rot">⭐ rekomendasi</span>}
+                  </span>
+                  {m && <span className="small pz-cp">{`${m.class || ''} · CP ${fmtNum(m.gear_score)}`}</span>}
+                  {rank != null && <span className="pz-dmg-rank">{`#${rank} DMG`}</span>}
+                  <span className={`small ${missed ? 'pz-warn-txt' : 'muted'}`}>
+                    {missed
+                      ? `tidak ikut mgg ${fmtW(missedWeek)} → didahulukan`
+                      : last
+                        ? `terakhir ${fmtW(last)} · ${turns}×`
+                        : 'belum pernah'}
+                  </span>
+                  {on && (
+                    <>
+                      <button className={`btn btn-sm ${h.done === true ? 'btn-gold' : 'btn-ghost'}`} disabled={busy} onClick={() => setDone(h, h.done === true ? null : true)}>
+                        ✓ Done
+                      </button>
+                      <button className={`btn btn-sm ${h.done === false ? 'btn-danger is-on' : 'btn-ghost'}`} disabled={busy} onClick={() => setDone(h, h.done === false ? null : false)}>
+                        ✗ Tidak ikut
+                      </button>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+            {!rotRows.length && <p className="muted small">Tidak ada High Priest di luar officer & priest fix.</p>}
+          </div>
+          <p className="muted small">
+            {rotIds.length
+              ? `${rotThis.filter((h) => h.done === true).length} done · ${rotThis.filter((h) => h.done === false).length} tidak ikut · ${rotThis.filter((h) => h.done == null).length} belum dicek. Yang "tidak ikut" didahulukan lagi minggu depan.`
+              : `Belum dipilih: hasil di bawah sementara memakai ${recTop.length} rekomendasi teratas (⭐). Klik ☐ untuk memilih sendiri, atau "Pakai rekomendasi".`}
+          </p>
 
           <PriestHistory members={members} history={history} rules={rules} week={week} rotation={result.rotation} />
 
@@ -560,8 +723,9 @@ export default function PzFormula({ ev, secs, onApplied }) {
       )}
       {pick && (
         <MemberPicker
-          title={{ officers: 'Pilih officer', fixed_priests: 'Pilih priest fix', fixed_tanks: 'Pilih tank fix' }[pick.key]}
-          excludeIds={new Set([...(rules.officers || []), ...posOfficers.map((m) => m.id), ...(rules.fixed_priests || []), ...(rules.fixed_tanks || [])])}
+          title={{ officers: 'Pilih officer', fixed_priests: 'Pilih priest fix (High Priest)', fixed_tanks: 'Pilih tank fix (Knight / Paladin)' }[pick.key]}
+          onlyIf={pick.filter}
+          excludeIds={new Set([...(rules.officers || []), ...(rules.fixed_priests || []), ...(rules.fixed_tanks || [])])}
           onClose={() => setPick(null)}
           onPick={(id) => {
             const key = pick.key

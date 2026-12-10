@@ -14,7 +14,8 @@ import GroupChip from '../components/GroupChip.jsx'
 import JobIcon from '../components/JobIcon.jsx'
 import ScreenshotFill from '../components/ScreenshotFill.jsx'
 import StrategyBoard from '../components/StrategyBoard.jsx'
-import PzFormula from '../components/PzFormula.jsx'
+import PzFormula, { REASON as PZ_REASON } from '../components/PzFormula.jsx'
+import { weekOf } from '../lib/pzFormula.js'
 import GUILD from '../guild.js'
 
 // Kolom seimbang: 8 party jadi 4+4 (bukan 6+2), 10 jadi 5+5, dst. Batas kolom tetap mengikuti lebar layar.
@@ -251,6 +252,32 @@ export default function EventDetail({ id, initialTab }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myMembers, activeMember?.id])
 
+  // Polarity (Syndicate): ranking damage Mirror World minggu ini untuk mengurutkan daftar "Belum bergabung"
+  const [mwRank, setMwRank] = useState(() => new Map())
+  const [pzOfficers, setPzOfficers] = useState(() => new Set())
+  const [pzPicks, setPzPicks] = useState([]) // rekomendasi formula minggu ini
+  const usePzRank = !!GUILD.pzFormula && ev?.mode === 'polarity_zone'
+  useEffect(() => {
+    if (!usePzRank) return
+    let alive = true
+    const load = () =>
+      qAll(() => supabase.from('mw_ranking').select('member_id,rank,damage').eq('week', weekOf()).order('rank'))
+        .then((rows) => alive && setMwRank(new Map(rows.filter((r) => r.member_id).map((r) => [r.member_id, r.rank]))))
+        .catch(() => {})
+    const loadRules = () =>
+      q(supabase.from('pz_rules').select('officers').eq('id', 1))
+        .then((r) => alive && setPzOfficers(new Set(r[0]?.officers || [])))
+        .catch(() => {})
+    load()
+    loadRules()
+    window.addEventListener('pz-ranking-saved', load)
+    window.addEventListener('pz-rules-saved', loadRules)
+    return () => {
+      alive = false
+      window.removeEventListener('pz-ranking-saved', load)
+      window.removeEventListener('pz-rules-saved', loadRules)
+    }
+  }, [usePzRank])
   if (ev === null) return <div className="muted pad">Memuat…</div>
   if (ev === false)
     return (
@@ -310,6 +337,17 @@ export default function EventDetail({ id, initialTab }) {
   // slot yang ditutup/dibooking (mis. untuk pemain guild lain): { "<slot>": "<nama>" }
   const reservedOf = (p) => parties.find((x) => x.party_no === p)?.reserved || {}
   const partyName = (p) => parties.find((x) => x.party_no === p)?.name || defaultPartyName(secs, p)
+  // Polarity: daftar lengkap rank DPS Mirror World, urut #1 ke bawah, beserta party-nya (kalau sudah masuk)
+  const rankRows =
+    usePzRank && mwRank.size
+      ? [...mwRank.entries()]
+          .sort((a, b) => a[1] - b[1])
+          .map(([id, rank]) => {
+            const s = [...slotMap.values()].find((x) => x.member_id === id)
+            return { id, rank, m: memberById.get(id), party: s ? partyName(s.party_no) : null }
+          })
+          .filter((r) => r.m)
+      : null
   const mySignup = myChar ? signups.find((s) => s.member_id === myChar) : null
   const myGroup = myChar ? groupByMember.get(myChar) : null
 
@@ -454,6 +492,15 @@ export default function EventDetail({ id, initialTab }) {
       return r ?? 0
     })
     if (n !== undefined) toast(`${n} centang dihapus`)
+  }
+
+  async function resetJoinedParty(p, rows) {
+    if (!rows.length || !confirm(`Hapus ${rows.length} centang "sudah join" di ${partyName(p)}?`)) return
+    const ids = new Set(rows.map((x) => x.member_id))
+    await run(async () => {
+      for (const x of rows) await rpc('set_joined', { p_event_id: id, p_member_id: x.member_id, p_joined: false })
+      setSignups((all) => all.map((r) => (ids.has(r.member_id) ? { ...r, joined_at: null } : r)))
+    }, `${rows.length} centang di ${partyName(p)} dihapus`)
   }
 
   /** Tukar posisi dua pemain (seret/klik pemain ke pemain lain) */
@@ -757,14 +804,29 @@ export default function EventDetail({ id, initialTab }) {
           <span className="small muted">
             {ms.length + nRsv}/{size}
           </span>
-          {ms.length > 0 && (
-            <span
-              className={`join-count ${slots.filter((x) => x?.joined_at).length === ms.length ? 'is-all' : ''}`}
-              title="Sudah join party di game"
-            >
-              {`✓${slots.filter((x) => x?.joined_at).length}/${ms.length}`}
-            </span>
-          )}
+          {ms.length > 0 &&
+            (isAdmin && slots.some((x) => x?.joined_at) ? (
+              <button
+                type="button"
+                className={`join-count join-count-btn ${slots.filter((x) => x?.joined_at).length === ms.length ? 'is-all' : ''}`}
+                title="Sudah join party di game · klik untuk hapus centang party ini"
+                disabled={busy}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  resetJoinedParty(p, slots.filter((x) => x?.joined_at))
+                }}
+              >
+                {`✓${slots.filter((x) => x?.joined_at).length}/${ms.length}`}
+                <span className="join-x">×</span>
+              </button>
+            ) : (
+              <span
+                className={`join-count ${slots.filter((x) => x?.joined_at).length === ms.length ? 'is-all' : ''}`}
+                title="Sudah join party di game"
+              >
+                {`✓${slots.filter((x) => x?.joined_at).length}/${ms.length}`}
+              </span>
+            ))}
           {canManageParty(p) && ms.length > 0 && (
             <button className="party-menu-btn" title="Atur party: keluarkan pemain / kosongkan" onClick={(e) => {
               e.stopPropagation()
@@ -864,6 +926,8 @@ export default function EventDetail({ id, initialTab }) {
               <li key={slotNo}>
                 <SlotFilled
                   m={memberById.get(s.member_id)}
+                  officer={usePzRank && pzOfficers.has(s.member_id)}
+                  dmgRank={usePzRank ? mwRank.get(s.member_id) : undefined}
                   group={groupByMember.get(s.member_id)}
                   mine={myIds.has(s.member_id)}
                   picked={picked === s.member_id}
@@ -935,6 +999,8 @@ export default function EventDetail({ id, initialTab }) {
     <li key={s.id}>
       <SlotFilled
         m={memberById.get(s.member_id)}
+        officer={usePzRank && pzOfficers.has(s.member_id)}
+                  dmgRank={usePzRank ? mwRank.get(s.member_id) : undefined}
         group={groupByMember.get(s.member_id)}
         mine={myIds.has(s.member_id)}
         picked={picked === s.member_id}
@@ -1010,6 +1076,11 @@ export default function EventDetail({ id, initialTab }) {
           <button className="btn btn-ghost" onClick={copyText}>
             Salin untuk Discord
           </button>
+          {isAdmin && signups.some((x) => x.party_no && x.joined_at) && (
+            <button className="btn btn-ghost mod-only" disabled={busy} onClick={resetJoined} title="Khusus moderator · hapus semua centang ✓ sudah join di game">
+              {`☐ Uncheck semua (${signups.filter((x) => x.party_no && x.joined_at).length})`}
+            </button>
+          )}
           {isAdmin && signups.length > 0 && (
             <button className="btn btn-ghost btn-clear-board mod-only" onClick={() => setClearAsk(true)} title="Khusus moderator · Kosongkan semua party supaya semua bisa daftar ulang">
               🧹 Kosongkan papan
@@ -1275,7 +1346,10 @@ export default function EventDetail({ id, initialTab }) {
               )}
 
               {GUILD.pzFormula && isMod && isBoard && ev.mode === 'polarity_zone' && (
-                <PzFormula ev={ev} secs={secs} onApplied={() => Promise.all([loadSignups(), loadParties()])} />
+                <PzFormula ev={ev} secs={secs} onApplied={() => Promise.all([loadSignups(), loadParties()])} onResult={setPzPicks}
+                  partyOptions={Array.from({ length: ev.party_count }, (_, i) => ({ no: i + 1, name: partyName(i + 1) }))}
+                  boardParty={new Map([...slotMap.values()].map((x) => [x.member_id, x.party_no]))}
+                />
               )}
 
               {secs.map((sec, i) => (
@@ -1310,6 +1384,8 @@ export default function EventDetail({ id, initialTab }) {
 
             <NotJoined
               list={notJoined}
+              rankOf={usePzRank ? mwRank : null}
+              rankRows={rankRows}
               isAdmin={isAdmin}
               selfPlace={placeOpen}
               busy={busy}
@@ -1507,6 +1583,7 @@ export default function EventDetail({ id, initialTab }) {
         <MemberPicker
           title={`Isi ${partyName(pickerSlot.party_no)} – slot ${pickerSlot.slot_no}`}
           excludeIds={mainIds}
+          recommend={usePzRank && pzPicks.length ? pzPicks.map((x) => ({ ...x, label: PZ_REASON[x.reason]?.[0], cls: PZ_REASON[x.reason]?.[1] })) : null}
           priorityGroupIds={
             new Set(
               [...slotMap.values()]
@@ -1610,17 +1687,25 @@ function WarHistory({ board }) {
 }
 
 /** Daftar member aktif yang belum masuk party mana pun */
-function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGroup, canDrag, dragProps, dropProps, dropActive, dragging }) {
+function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, full, onAdd, onAddGroup, canDrag, dragProps, dropProps, dropActive, dragging }) {
   const { toast, groupByMember, myMembers } = useApp()
   // HP: daftar ini jadi panel geser dari bawah, dibuka/ditutup lewat tombol tetap di pojok
   const [sheet, setSheet] = useState(false)
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
   const [sort, setSort] = useState('gs')
+  const hasRank = !!rankOf?.size
+  // Polarity: ada ranking Mirror World (dari foto yang di-upload) -> otomatis urut rank damage
+  useEffect(() => {
+    if (hasRank) setSort((s) => (s === 'gs' ? 'rank' : s))
+  }, [hasRank])
 
+  const [rankOpen, setRankOpen] = useState(true)
+  const showRankList = !!rankRows?.length && sort === 'rank'
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase()
     return list
+      .filter((m) => !showRankList || !rankOf?.has(m.id))
       .filter((m) => !role || m.role === role)
       .filter((m) => !s || m.name.toLowerCase().includes(s) || (m.class || '').toLowerCase().includes(s))
       .sort((a, b) =>
@@ -1628,9 +1713,11 @@ function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGr
           ? a.name.localeCompare(b.name)
           : sort === 'online'
             ? Number(isOnline(b.online_status)) - Number(isOnline(a.online_status)) || (b.gear_score || 0) - (a.gear_score || 0)
-            : (b.gear_score || 0) - (a.gear_score || 0),
+            : sort === 'rank' && rankOf
+              ? (rankOf.get(a.id) ?? 1e9) - (rankOf.get(b.id) ?? 1e9) || (b.gear_score || 0) - (a.gear_score || 0)
+              : (b.gear_score || 0) - (a.gear_score || 0),
       )
-  }, [list, search, role, sort])
+  }, [list, search, role, sort, rankOf, showRankList])
 
   const roleCount = ROLES.map((r) => [r, list.filter((m) => m.role === r).length])
 
@@ -1668,6 +1755,9 @@ function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGr
         <div className="slot-name">
           <span className={isOnline(m.online_status) ? 'online-dot' : 'offline-dot'} title={m.online_status || ''} />
           {m.name} <TitleBadge title={m.title} size={16} />
+          {rankOf?.has(m.id) && (
+            <span className="pz-dmg-rank" title="Rank damage Mirror World minggu ini">{`#${rankOf.get(m.id)} DMG`}</span>
+          )}
         </div>
         <div className="small muted">
           <NewMemberBadge m={m} short />
@@ -1734,11 +1824,54 @@ function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGr
           ))}
         </select>
         <select className="grow select-sm" value={sort} onChange={(e) => setSort(e.target.value)}>
+          {hasRank && <option value="rank">Top DPS (Mirror World)</option>}
           <option value="gs">Gear Score</option>
           <option value="online">Online dulu</option>
           <option value="name">Nama</option>
         </select>
       </div>
+      {showRankList && (
+        <div className="rank-list">
+          <button className="rank-list-head" onClick={() => setRankOpen(!rankOpen)}>
+            <b>{`🏆 Rank DPS Mirror World · ${rankRows.length}`}</b>
+            <span className="small muted">{`${rankRows.filter((r) => r.party).length} sudah di party · ${rankRows.filter((r) => !r.party).length} belum`}</span>
+            <span className="small muted">{rankOpen ? '▲' : '▼'}</span>
+          </button>
+          {rankOpen && (
+            <ol className="rank-rows">
+              {rankRows.map((r) => {
+                const free = !r.party && list.some((x) => x.id === r.id)
+                return (
+                  <li
+                    key={r.id}
+                    className={`rank-row ${r.party ? 'is-placed' : ''} ${free && canDrag(r.m) ? 'draggable' : ''}`}
+                    {...(free && canDrag(r.m) ? dragProps(r.id) : {})}
+                  >
+                    <span className="rank-no">{`#${r.rank}`}</span>
+                    <JobIcon m={r.m} size={30} />
+                    <div className="slot-info">
+                      <div className="slot-name notranslate">{r.m.name}</div>
+                      <div className="small muted">{`${r.m.class ?? '–'} · GS ${fmtNum(r.m.gear_score)}`}</div>
+                    </div>
+                    {r.party ? (
+                      <span className="pill pill-ok rank-party notranslate" title="Sudah masuk party">{`✓ ${r.party}`}</span>
+                    ) : !r.m.active ? (
+                      <span className="pill pill-grey">Bukan member</span>
+                    ) : free && canAdd(r.m) ? (
+                      <button className="btn btn-sm" disabled={busy} onClick={() => onAdd(r.id)}>
+                        + Party
+                      </button>
+                    ) : (
+                      <span className="pill pill-warn">Belum di party</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+          <div className="picker-sep small muted">Belum bergabung lainnya (urut Gear Score)</div>
+        </div>
+      )}
       {list.length === 0 ? (
         <p className="muted small">Semua member aktif sudah masuk party. 🎉</p>
       ) : (
@@ -1792,11 +1925,11 @@ function NotJoined({ list, isAdmin, selfPlace = true, busy, full, onAdd, onAddGr
   )
 }
 
-function SlotFilled({ m, group, mine, picked, dragging, drag, drop, over, swapTarget, onSwap, editable, onPick, onRemove, joined, canCheck, onToggleJoined }) {
+function SlotFilled({ m, officer, dmgRank, group, mine, picked, dragging, drag, drop, over, swapTarget, onSwap, editable, onPick, onRemove, joined, canCheck, onToggleJoined }) {
   if (!m) return <div className="slot">?</div>
   return (
     <div
-      className={`slot slot-filled ${joined ? 'slot-joined' : ''} ${mine ? 'slot-mine' : ''} ${picked ? 'slot-picked' : ''} ${group ? 'slot-group' : ''} ${drag ? 'draggable' : ''} ${dragging ? 'is-dragging' : ''} ${over ? 'slot-swap-over' : ''} ${swapTarget ? 'slot-swap-target' : ''}`}
+      className={`slot slot-filled ${officer ? 'slot-officer' : ''} ${joined ? 'slot-joined' : ''} ${mine ? 'slot-mine' : ''} ${picked ? 'slot-picked' : ''} ${group ? 'slot-group' : ''} ${drag ? 'draggable' : ''} ${dragging ? 'is-dragging' : ''} ${over ? 'slot-swap-over' : ''} ${swapTarget ? 'slot-swap-target' : ''}`}
       {...(drag || {})}
       {...(drop || {})}
       onClick={swapTarget ? (e) => {
@@ -1804,7 +1937,7 @@ function SlotFilled({ m, group, mine, picked, dragging, drag, drop, over, swapTa
         onSwap()
       } : undefined}
       style={group ? { '--g': groupColor(group.id) } : undefined}
-      title={`${m.name} · ${m.class ?? '–'} · ${m.role ?? '–'} · GS ${fmtNum(m.gear_score)}${group ? ` · Party fix: ${group.name}` : ''}`}
+      title={`${dmgRank != null ? `Rank DPS #${dmgRank} · ` : ''}${officer ? '👑 Officer · ' : ''}${m.name} · ${m.class ?? '–'} · ${m.role ?? '–'} · GS ${fmtNum(m.gear_score)}${group ? ` · Party fix: ${group.name}` : ''}`}
     >
       {onToggleJoined !== undefined && (
         <button
@@ -1822,7 +1955,11 @@ function SlotFilled({ m, group, mine, picked, dragging, drag, drop, over, swapTa
       )}
       <JobIcon m={m} />
       <div className="slot-info">
-        <div className="slot-name notranslate">{m.name}</div>
+        <div className="slot-name notranslate">
+          {dmgRank != null && <span className="slot-dmg-rank" title="Rank DPS Mirror World minggu ini">{`#${dmgRank}`}</span>}
+          {officer && <span className="officer-crown" title="Officer (privilege Polarity)">👑</span>}
+          {m.name}
+        </div>
         {(over || swapTarget) && <div className="slot-swap-hint">⇄ Tukar</div>}
         <div className="slot-sub">
           {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir">Bukan member</span> : null}

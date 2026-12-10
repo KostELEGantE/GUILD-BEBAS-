@@ -91,14 +91,46 @@ export function matchMember(name, members) {
   return best && bestD <= limit && !tie ? { member: best, sure: false } : null
 }
 
+export const isTank = (m) => /knight|paladin/i.test(m?.class || '')
 export const isPriest = (m) => /priest/i.test(m?.class || '')
 
 /**
+ * Urutan rekomendasi priest rotasi: yang terakhir "tidak ikut" paling depan, lalu yang paling lama
+ * tidak dapat giliran (belum pernah = paling depan), lalu rank Mirror World, lalu CP tertinggi, lalu nama.
+ * history: [{week, member_id, done}] (done=false: tidak ikut, giliran tidak dihitung)
+ */
+export function rankPriests({ members, history, week, ranking = [], exclude = new Set() }) {
+  const rankOf = new Map(ranking.filter((r) => r.member_id).map((r) => [r.member_id, r.rank]))
+  const last = new Map()
+  const turns = new Map()
+  for (const h of history)
+    if (h.week < week && h.done !== false) {
+      turns.set(h.member_id, (turns.get(h.member_id) || 0) + 1)
+      if (!last.has(h.member_id) || h.week > last.get(h.member_id)) last.set(h.member_id, h.week)
+    }
+  const latest = new Map()
+  for (const h of history) if (h.week < week && (!latest.has(h.member_id) || h.week > latest.get(h.member_id).week)) latest.set(h.member_id, h)
+  const missed = (id) => latest.get(id)?.done === false
+  return members
+    .filter((m) => m.active && isPriest(m) && !exclude.has(m.id))
+    .sort(
+      (a, b) =>
+        Number(missed(b.id)) - Number(missed(a.id)) ||
+        (last.get(a.id) || '').localeCompare(last.get(b.id) || '') ||
+        (rankOf.get(a.id) ?? 9999) - (rankOf.get(b.id) ?? 9999) ||
+        (b.gear_score || 0) - (a.gear_score || 0) ||
+        a.name.localeCompare(b.name),
+    )
+    .map((m) => ({ member: m, rank: rankOf.get(m.id) ?? null, last: last.get(m.id) || null, turns: turns.get(m.id) || 0, missed: missed(m.id), missedWeek: missed(m.id) ? latest.get(m.id).week : null }))
+}
+
+/**
  * Hitung siapa yang dapat slot minggu ini.
- * history: [{week, member_id, done}] riwayat priest rotasi (done=false: tidak ikut, giliran tidak dihitung)
+ * officer = dipilih manual (rules.officers). Priest rotasi = pilihan moderator untuk minggu ini (chosenRotation);
+ * kalau belum dipilih, dipakai rekomendasi teratas.
  * ranking: [{rank, member_id}] Mirror World minggu ini
  */
-export function computeFormula({ members, rules, ranking, history, week, slots }) {
+export function computeFormula({ members, rules, ranking, history, week, slots, chosenRotation = null }) {
   const active = new Map(members.filter((m) => m.active).map((m) => [m.id, m]))
   const rankOf = new Map(ranking.filter((r) => r.member_id).map((r) => [r.member_id, r.rank]))
   const picks = []
@@ -109,54 +141,51 @@ export function computeFormula({ members, rules, ranking, history, week, slots }
     taken.add(id)
     picks.push({ member: m, reason, rank: rankOf.get(id) ?? null })
   }
-  // officer = dipilih manual + semua member dengan Position yang dicentang
-  const pos = new Set((rules.officer_positions || []).map((x) => x.toLowerCase()))
-  const byPos = [...active.values()].filter((m) => m.position && pos.has(m.position.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
-  ;[...(rules.officers || []), ...byPos.map((m) => m.id)].forEach((id) => add(id, 'officer'))
+  ;(rules.officers || []).forEach((id) => add(id, 'officer'))
   ;(rules.fixed_priests || []).forEach((id) => add(id, 'priest_fix'))
   ;(rules.fixed_tanks || []).forEach((id) => add(id, 'tank_fix'))
 
-  // giliran adil: yang paling lama tidak dapat rotasi didahulukan, lalu yang rank Mirror World-nya lebih baik
-  const last = new Map()
-  // giliran yang ditandai "tidak ikut" (done = false) tidak dihitung, jadi priest itu didahulukan lagi
-  for (const h of history)
-    if (h.week < week && h.done !== false && (!last.has(h.member_id) || h.week > last.get(h.member_id))) last.set(h.member_id, h.week)
-  // giliran terakhir ditandai "tidak ikut" -> didahulukan paling depan minggu berikutnya
-  const latest = new Map()
-  for (const h of history) if (h.week < week && (!latest.has(h.member_id) || h.week > latest.get(h.member_id).week)) latest.set(h.member_id, h)
-  const skipped = (id) => (latest.get(id)?.done === false ? 0 : 1)
-  const pool = [...active.values()]
-    .filter((m) => isPriest(m) && !taken.has(m.id))
-    .sort(
-      (a, b) =>
-        skipped(a.id) - skipped(b.id) ||
-        (last.get(a.id) || '').localeCompare(last.get(b.id) || '') ||
-        (rankOf.get(a.id) ?? 9999) - (rankOf.get(b.id) ?? 9999) ||
-        a.name.localeCompare(b.name),
-    )
-  const rotation = pool.slice(0, rules.rotation_size ?? 8)
-  rotation.forEach((m) => add(m.id, 'priest_rot'))
+  const recommended = rankPriests({ members, history, week, ranking, exclude: taken })
+  const manual = Array.isArray(chosenRotation) && chosenRotation.length > 0
+  const rotation = manual
+    ? chosenRotation.filter((id) => active.has(id) && !taken.has(id))
+    : recommended.slice(0, rules.rotation_size ?? 8).map((x) => x.member.id)
+  rotation.forEach((id) => add(id, 'priest_rot'))
 
   const byRank = [...ranking].filter((r) => r.member_id).sort((a, b) => a.rank - b.rank)
   for (const r of byRank) add(r.member_id, 'damage')
   const out = byRank.filter((r) => active.has(r.member_id) && !taken.has(r.member_id)).map((r) => ({ member: active.get(r.member_id), rank: r.rank }))
-  return { picks, rotation: rotation.map((m) => m.id), lastRot: last, skippedIds: rotation.filter((m) => !skipped(m.id)).map((m) => m.id), out }
+  return { picks, rotation, manual, recommended, out }
 }
 
 /**
  * Susun ke party: 1 priest per party, tank fix di party pertama tiap bagian,
  * sisanya urut rank damage berselang-seling (party 1→N lalu N→1) supaya kekuatan merata.
  */
-export function arrangeParties(picks, { partyCount, partySize, sectionStarts = [1] }) {
+export function arrangeParties(picks, { partyCount, partySize, sectionStarts = [1], locks = {} }) {
   const parties = Array.from({ length: partyCount }, () => [])
   const room = (p) => parties[p].length < partySize
   const put = (p, pick) => parties[p].push(pick)
-  const priests = picks.filter((x) => x.reason === 'priest_fix' || x.reason === 'priest_rot')
-  const tanks = picks.filter((x) => x.reason === 'tank_fix')
-  const rest = picks
+  // officer yang dikunci masuk duluan ke party-nya (jadi slot 1 / leader)
+  const locked = new Set()
+  for (const x of picks) {
+    const p = Number(locks[x.member.id] ?? locks[String(x.member.id)])
+    if (p >= 1 && p <= partyCount && room(p - 1)) {
+      put(p - 1, x)
+      locked.add(x)
+    }
+  }
+  const free = picks.filter((x) => !locked.has(x))
+  const priests = free.filter((x) => x.reason === 'priest_fix' || x.reason === 'priest_rot')
+  const tanks = free.filter((x) => x.reason === 'tank_fix')
+  const rest = free
     .filter((x) => !priests.includes(x) && !tanks.includes(x))
     .sort((a, b) => (a.rank ?? 9999) - (b.rank ?? 9999))
-  priests.forEach((x, i) => put(i % partyCount, x))
+  priests.forEach((x, i) => {
+    let p = i % partyCount
+    for (let k = 0; k < partyCount && !room(p); k++) p = (p + 1) % partyCount
+    if (room(p)) put(p, x)
+  })
   tanks.forEach((x, i) => {
     const want = (sectionStarts[i % sectionStarts.length] || 1) - 1
     const p = room(want) ? want : parties.findIndex((_, j) => room(j))
