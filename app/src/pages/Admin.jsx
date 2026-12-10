@@ -879,20 +879,15 @@ function AdminUsers() {
  * Syarat: class sama, gender sama (jika ada), level & kontribusi total tidak turun.
  * Pasangan dengan selisih kontribusi terkecil dipilih lebih dulu.
  */
-/** Minggu (Senin 00:00 WIB) dari sebuah waktu, untuk membandingkan kontribusi/aktivitas mingguan */
-const weekKeyWIB = (t) => {
-  if (!t) return null
-  const d = new Date(new Date(t).getTime() + 7 * 3600e3) // geser ke WIB
-  const dow = (d.getUTCDay() + 6) % 7 // Senin = 0
-  return Math.floor((d.getTime() - dow * 86400e3) / 86400e3)
-}
-
 /**
  * Bukti ganti nama antara karakter lama (hilang dari file) dan nama baru di file.
  * Aturan:
  *  1. Total kontribusi = kontribusi mingguan  -> orang baru masuk guild (kontribusi mulai dari 0), bukan ganti nama.
- *  2. Minggu sama: kenaikan total = kenaikan mingguan (dan aktivitas mingguan tidak turun) -> pasti ganti nama.
- *  3. Beda minggu: kenaikan total harus >= kontribusi mingguan baru.
+ *  2. Mingguan belum reset (kontribusi & aktivitas mingguan tidak turun) dan kenaikan total = kenaikan mingguan
+ *     -> pasti ganti nama.
+ *  3. Selain itu (mingguan sudah reset): kenaikan total harus >= kontribusi mingguan baru.
+ *  Reset dilihat dari datanya sendiri, bukan dari jam: reset mingguan di game terjadi beberapa jam setelah
+ *  Senin 00:00 WIB, jadi file yang diambil Senin dini hari masih berisi angka minggu lalu.
  *  Nilai = kenaikan total + selisih CP / 5 (/ 10 kalau job berubah). Job & gender boleh berubah (hanya ditandai).
  * Hasil null = tidak mungkin orang yang sama.
  */
@@ -904,13 +899,10 @@ export function renameEvidence(m, r, now = Date.now()) {
   if (lv0 != null && lv1 != null && lv1 < lv0) return null
   const t0 = num(m.total_contribution), w0 = num(m.weekly_contribution), a0 = num(m.weekly)
   if (t0 != null && t1 != null && t1 < t0) return null
-  const sameWeek = m.last_import_at && weekKeyWIB(m.last_import_at) === weekKeyWIB(now)
-  let exact = false
-  if (sameWeek) {
-    if (a0 != null && a1 != null && a1 < a0) return null // aktivitas mingguan tidak mungkin turun di minggu yang sama
-    if (w0 != null && w1 != null && w1 < w0) return null
-    exact = t0 != null && t1 != null && w0 != null && w1 != null && t1 - t0 === w1 - w0
-  } else if (t0 != null && t1 != null && w1 != null && t1 - t0 < w1) return null
+  // mingguan belum reset: kontribusi & aktivitas mingguan tidak turun
+  const continued = w0 != null && w1 != null && w1 >= w0 && !(a0 != null && a1 != null && a1 < a0)
+  const exact = continued && t0 != null && t1 != null && t1 - t0 === w1 - w0
+  if (!exact && t0 != null && t1 != null && w1 != null && t1 - t0 < w1) return null
   const jobChanged = !!(m.class && r.class && m.class !== r.class)
   const genderChanged = !!(m.gender && r.gender && m.gender !== r.gender)
   const g0 = num(m.gear_score), g1 = num(r.gear_score)
