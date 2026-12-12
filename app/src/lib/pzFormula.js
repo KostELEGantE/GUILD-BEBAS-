@@ -75,16 +75,22 @@ function lev(a, b) {
   return dp[b.length]
 }
 /** Cocokkan nama hasil baca ke member (persis, nama lama, atau mirip ≤ 2 huruf beda) */
+// huruf yang sering tertukar oleh OCR / pemain (0↔O, 1↔l↔I, 5↔S, 8↔B)
+const loose = (s) => norm(s).replace(/0/g, 'o').replace(/[1i|]/g, 'l').replace(/5/g, 's').replace(/8/g, 'b')
+
 export function matchMember(name, members) {
-  const k = norm(name)
-  if (!k) return null
-  const exact = members.find((m) => norm(m.name) === k || (m.prev_names || []).some((p) => norm(p) === k))
+  const k0 = norm(name)
+  if (!k0) return null
+  const exact = members.find((m) => norm(m.name) === k0 || (m.prev_names || []).some((p) => norm(p) === k0))
   if (exact) return { member: exact, sure: true }
+  const k = loose(name)
+  const near = members.filter((m) => loose(m.name) === k || (m.prev_names || []).some((p) => loose(p) === k))
+  if (near.length === 1) return { member: near[0], sure: false }
   let best = null
   let bestD = 99
   let tie = false
   for (const m of members) {
-    const d = lev(k, norm(m.name))
+    const d = lev(k, loose(m.name))
     if (d < bestD) {
       best = m
       bestD = d
@@ -96,7 +102,7 @@ export function matchMember(name, members) {
   // nama di game berubah sebagian (mis. "D0nk" -> "ドンクーd0nk"): cocokkan kalau satu nama memuat yang lain, dan hanya satu kandidat
   if (k.length >= 4) {
     const hit = members.filter((m) => {
-      const n = norm(m.name)
+      const n = loose(m.name)
       return n.length >= 4 && (n.includes(k) || (n.length >= 6 && k.includes(n)))
     })
     if (hit.length === 1) return { member: hit[0], sure: false }
@@ -145,7 +151,14 @@ export function rankPriests({ members, history, week, ranking = [], exclude = ne
  */
 export function computeFormula({ members, rules, ranking, history, week, slots, chosenRotation = null }) {
   const active = new Map(members.filter((m) => m.active).map((m) => [m.id, m]))
-  const rankOf = new Map(ranking.filter((r) => r.member_id).map((r) => [r.member_id, r.rank]))
+  // nomor rank DPS diurutkan ulang tanpa officer (officer pasti terpilih, tidak ikut hitungan rank)
+  const offSet = new Set(rules.officers || [])
+  const rankOf = new Map(
+    ranking
+      .filter((r) => r.member_id && !offSet.has(r.member_id))
+      .sort((a, b) => a.rank - b.rank)
+      .map((r, i) => [r.member_id, i + 1]),
+  )
   const picks = []
   const taken = new Set()
   const add = (id, reason) => {
@@ -167,7 +180,7 @@ export function computeFormula({ members, rules, ranking, history, week, slots, 
 
   const byRank = [...ranking].filter((r) => r.member_id).sort((a, b) => a.rank - b.rank)
   for (const r of byRank) add(r.member_id, 'damage')
-  const out = byRank.filter((r) => active.has(r.member_id) && !taken.has(r.member_id)).map((r) => ({ member: active.get(r.member_id), rank: r.rank }))
+  const out = byRank.filter((r) => active.has(r.member_id) && !taken.has(r.member_id)).map((r) => ({ member: active.get(r.member_id), rank: rankOf.get(r.member_id) ?? r.rank }))
   return { picks, rotation, manual, recommended, out }
 }
 

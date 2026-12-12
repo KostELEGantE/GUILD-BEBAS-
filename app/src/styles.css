@@ -1484,3 +1484,6 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .join-count-btn .join-x { opacity: .55; font-weight: 700; }
 .join-count-btn:hover { border-color: #ef6b6b; color: #ef6b6b; }
 .join-count-btn:hover .join-x { opacity: 1; }
+.side-panel .rank-rows { overflow-x: hidden; }
+.rank-row { min-width: 0; }
+.rank-row .slot-info .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

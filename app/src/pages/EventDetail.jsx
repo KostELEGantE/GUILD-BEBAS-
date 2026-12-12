@@ -270,12 +270,23 @@ export default function EventDetail({ id, initialTab }) {
         .catch(() => {})
     load()
     loadRules()
+    // ranking bisa disimpan dari tab / HP lain: muat ulang setiap kembali ke tab ini
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        load()
+        loadRules()
+      }
+    }
     window.addEventListener('pz-ranking-saved', load)
     window.addEventListener('pz-rules-saved', loadRules)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
     return () => {
       alive = false
       window.removeEventListener('pz-ranking-saved', load)
       window.removeEventListener('pz-rules-saved', loadRules)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
     }
   }, [usePzRank])
   if (ev === null) return <div className="muted pad">Memuat…</div>
@@ -337,10 +348,18 @@ export default function EventDetail({ id, initialTab }) {
   // slot yang ditutup/dibooking (mis. untuk pemain guild lain): { "<slot>": "<nama>" }
   const reservedOf = (p) => parties.find((x) => x.party_no === p)?.reserved || {}
   const partyName = (p) => parties.find((x) => x.party_no === p)?.name || defaultPartyName(secs, p)
+  // rank DPS tanpa officer (officer sudah dapat slot sendiri, jadi dilewati di daftar rank)
+  // nomor diurutkan ulang #1, #2, ... tanpa officer
+  const dpsRank = new Map(
+    [...mwRank]
+      .filter(([id]) => !pzOfficers.has(id))
+      .sort((a, b) => a[1] - b[1])
+      .map(([id], i) => [id, i + 1]),
+  )
   // Polarity: daftar lengkap rank DPS Mirror World, urut #1 ke bawah, beserta party-nya (kalau sudah masuk)
   const rankRows =
     usePzRank && mwRank.size
-      ? [...mwRank.entries()]
+      ? [...dpsRank.entries()]
           .sort((a, b) => a[1] - b[1])
           .map(([id, rank]) => {
             const s = [...slotMap.values()].find((x) => x.member_id === id)
@@ -927,7 +946,7 @@ export default function EventDetail({ id, initialTab }) {
                 <SlotFilled
                   m={memberById.get(s.member_id)}
                   officer={usePzRank && pzOfficers.has(s.member_id)}
-                  dmgRank={usePzRank ? mwRank.get(s.member_id) : undefined}
+                  dmgRank={usePzRank ? dpsRank.get(s.member_id) : undefined}
                   group={groupByMember.get(s.member_id)}
                   mine={myIds.has(s.member_id)}
                   picked={picked === s.member_id}
@@ -1000,7 +1019,7 @@ export default function EventDetail({ id, initialTab }) {
       <SlotFilled
         m={memberById.get(s.member_id)}
         officer={usePzRank && pzOfficers.has(s.member_id)}
-                  dmgRank={usePzRank ? mwRank.get(s.member_id) : undefined}
+                  dmgRank={usePzRank ? dpsRank.get(s.member_id) : undefined}
         group={groupByMember.get(s.member_id)}
         mine={myIds.has(s.member_id)}
         picked={picked === s.member_id}
@@ -1384,7 +1403,7 @@ export default function EventDetail({ id, initialTab }) {
 
             <NotJoined
               list={notJoined}
-              rankOf={usePzRank ? mwRank : null}
+              rankOf={usePzRank ? dpsRank : null}
               rankRows={rankRows}
               isAdmin={isAdmin}
               selfPlace={placeOpen}
@@ -1834,13 +1853,13 @@ function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, fu
         <div className="rank-list">
           <button className="rank-list-head" onClick={() => setRankOpen(!rankOpen)}>
             <b>{`🏆 Rank DPS Mirror World · ${rankRows.length}`}</b>
-            <span className="small muted">{`${rankRows.filter((r) => r.party).length} sudah di party · ${rankRows.filter((r) => !r.party).length} belum`}</span>
+            <span className="small muted">{`${rankRows.filter((r) => !r.party).length} belum di party · ${rankRows.filter((r) => r.party).length} sudah (disembunyikan)`}</span>
             <span className="small muted">{rankOpen ? '▲' : '▼'}</span>
           </button>
           {rankOpen && (
             <ol className="rank-rows">
-              {rankRows.map((r) => {
-                const free = !r.party && list.some((x) => x.id === r.id)
+              {rankRows.filter((r) => !r.party).map((r) => {
+                const free = list.some((x) => x.id === r.id)
                 return (
                   <li
                     key={r.id}
@@ -1867,6 +1886,7 @@ function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, fu
                   </li>
                 )
               })}
+              {rankRows.every((r) => r.party) && <li className="muted small">Semua pemain di rank DPS sudah masuk party. 🎉</li>}
             </ol>
           )}
           <div className="picker-sep small muted">Belum bergabung lainnya (urut Gear Score)</div>
