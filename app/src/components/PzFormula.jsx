@@ -292,7 +292,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
       const id = m?.member.id ?? null
       if (id && seen.has(id)) continue // baris dobel (potongan screenshot yang tumpang tindih)
       if (id) seen.add(id)
-      out.push({ ...r, rank: out.length + 1, member_id: id, sure: !!m?.sure })
+      out.push({ ...r, rank: out.length + 1, member_id: id, sure: !!m?.sure, key: `${Date.now()}-${out.length}-${Math.random().toString(36).slice(2, 7)}` })
     }
     return out
   }
@@ -674,7 +674,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
                     {draft.map((r, i) => {
                       const m = r.member_id ? byId.get(r.member_id) : null
                       return (
-                        <tr key={i} className={!m ? 'pz-bad' : r.sure ? '' : 'pz-guess'}>
+                        <tr key={r.key ?? i} className={!m ? 'pz-bad' : r.sure ? '' : 'pz-guess'}>
                           <td>{i + 1}</td>
                           <td className="notranslate">{r.name}</td>
                           <td>
