@@ -1487,3 +1487,7 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .side-panel .rank-rows { overflow-x: hidden; }
 .rank-row { min-width: 0; }
 .rank-row .slot-info .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-tag.pz-cp-fill, .pz-chip.pz-cp-fill { border-color: rgba(120, 190, 255, .5); }
+.pz-chip.pz-queue { border-style: dashed; border-color: rgba(160, 160, 255, .55); }
+.pz-qno, .rank-q { font-size: 10px; font-weight: 800; padding: 0 5px; border-radius: 6px; background: rgba(140, 140, 255, .22); color: #c9c9ff; }
+.rank-q.is-pick { background: rgba(233, 185, 73, .22); color: #ffd772; }

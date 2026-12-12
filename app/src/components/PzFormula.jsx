@@ -763,11 +763,34 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
               </span>
             ))}
           </div>
-          {result.out.length > 0 && (
+          {result.picks.length < slots && (
+            <div className="banner small pz-remind">
+              {`⚠ Kurang ${slots - result.picks.length} slot: ranking Mirror World hanya ${saved.length || ranking.length} nama. Upload ranking lebih panjang (sampai sekitar rank ${(saved.length || ranking.length) + (slots - result.picks.length) + 8}) supaya slot penuh + 8 cadangan.`}
+            </div>
+          )}
+          <h3>{`🪑 Cadangan (queue) · ${Math.min(8, result.out.length)}/8`}</h3>
+          {result.out.length === 0 ? (
+            <p className="muted small">Belum ada cadangan: semua nama di ranking sudah dapat slot. Upload ranking sampai 8 nama setelah yang terakhir terpilih.</p>
+          ) : (
+            <div className="pz-result">
+              {result.out.slice(0, 8).map((x, i) => (
+                <span key={x.member.id} className="pz-chip pz-queue">
+                  <span className="pz-qno">{`C${i + 1}`}</span>
+                  <JobIcon m={x.member} size={16} />
+                  <span className="notranslate">{x.member.name}</span>
+                  <span className="pz-rank">{`#${x.rank}`}</span>
+                </span>
+              ))}
+            </div>
+          )}
+          {result.out.length < 8 && result.out.length > 0 && (
+            <p className="muted small">{`Cadangan baru ${result.out.length}/8. Upload ranking ${8 - result.out.length} nama lebih panjang untuk cadangan penuh.`}</p>
+          )}
+          {result.out.length > 8 && (
             <details className="pz-out">
-              <summary className="muted small">{`${result.out.length} pemain di ranking tidak kebagian slot`}</summary>
+              <summary className="muted small">{`+${result.out.length - 8} pemain lain di ranking`}</summary>
               <div className="pz-result">
-                {result.out.map((x) => (
+                {result.out.slice(8).map((x) => (
                   <span key={x.member.id} className="pz-chip is-off">
                     <span className="notranslate">{x.member.name}</span>
                     <span className="pz-rank">{`#${x.rank}`}</span>

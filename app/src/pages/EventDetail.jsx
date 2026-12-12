@@ -387,6 +387,16 @@ export default function EventDetail({ id, initialTab }) {
           })
           .filter((r) => r.m)
       : null
+  // cadangan (queue): yang di ranking tapi tidak terpilih formula & belum di party, 8 teratas
+  if (rankRows && pzPicks.length) {
+    const chosen = new Set(pzPicks.map((x) => x.id))
+    let q = 0
+    for (const r of rankRows) {
+      if (r.party) continue
+      if (chosen.has(r.id)) r.pick = true
+      else if (q < 8) r.queue = ++q
+    }
+  }
   const mySignup = myChar ? signups.find((s) => s.member_id === myChar) : null
   const myGroup = myChar ? groupByMember.get(myChar) : null
 
@@ -1887,6 +1897,8 @@ function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, fu
                     {...(free && canDrag(r.m) ? dragProps(r.id) : {})}
                   >
                     <span className="rank-no">{`#${r.rank}`}</span>
+                    {r.queue && <span className="rank-q" title="Cadangan (queue)">{`C${r.queue}`}</span>}
+                    {r.pick && <span className="rank-q is-pick" title="Terpilih formula minggu ini, belum ditaruh di party">⭐</span>}
                     <JobIcon m={r.m} size={30} />
                     <div className="slot-info">
                       <div className="slot-name notranslate">{r.m.name}</div>
