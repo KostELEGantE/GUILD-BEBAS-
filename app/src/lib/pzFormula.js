@@ -43,11 +43,15 @@ export function parseRanking(text) {
     // buang nomor rank / sisa ikon di depan ("12 ", "12. ", "2) ", "Y ") — urutan baris yang dipakai sebagai rank
     for (let i = 0; i < 3; i++) name = name.replace(/^(?:\d{1,3}[.)]?|[^\s]{1}\)?|\S\))\s+(?=\S{2,})/u, '')
     name = name.replace(/^[^\p{L}\p{N}[\]'"(\-_.]+/u, '').trim()
+    // nama tidak terbaca (mis. huruf Mandarin/Jepang yang gagal di-OCR) tetap dibuat barisnya supaya rank tidak bergeser
+    if (!name && /[KMBT]\s*$/i.test(m[1])) name = '?'
     if (!name || name.length > 24) continue
-    const key = name.toLowerCase()
+    const key = name === '?' ? `?${rows.length}` : name.toLowerCase()
     if (seen.has(key)) continue // baris "posisi saya" di bawah layar, atau potongan gambar yang tumpang tindih
     seen.add(key)
-    rows.push({ rank: rows.length + 1, name, damage: parseDamage(m[1].replace(/\s+/g, '')) })
+    let val = m[1].replace(/\s+/g, '')
+    if (/^\d{1,3}[.,]\d8$/.test(val)) val = val.slice(0, -1) + 'B' // OCR sering membaca "B" sebagai "8" (26.7B -> 26.78)
+    rows.push({ rank: rows.length + 1, name, damage: parseDamage(val) })
   }
   return rows
 }
@@ -88,7 +92,16 @@ export function matchMember(name, members) {
     } else if (d === bestD) tie = true
   }
   const limit = k.length <= 4 ? 1 : 2
-  return best && bestD <= limit && !tie ? { member: best, sure: false } : null
+  if (best && bestD <= limit && !tie) return { member: best, sure: false }
+  // nama di game berubah sebagian (mis. "D0nk" -> "ドンクーd0nk"): cocokkan kalau satu nama memuat yang lain, dan hanya satu kandidat
+  if (k.length >= 4) {
+    const hit = members.filter((m) => {
+      const n = norm(m.name)
+      return n.length >= 4 && (n.includes(k) || (n.length >= 6 && k.includes(n)))
+    })
+    if (hit.length === 1) return { member: hit[0], sure: false }
+  }
+  return null
 }
 
 export const isTank = (m) => /knight|paladin/i.test(m?.class || '')

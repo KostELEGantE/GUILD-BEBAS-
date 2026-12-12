@@ -15,8 +15,12 @@ export const REASON = {
   damage: ['⚔ Rank damage', 'pz-dmg'],
 }
 
-/** Baca screenshot ranking Mirror World: buang kolom rank & ikon di kiri, perbesar, baca per potongan */
-async function ocrRanking(file, onProgress) {
+/**
+ * Baca screenshot ranking Mirror World: buang kolom rank & ikon di kiri, perbesar, baca per potongan.
+ * Tiap potongan dibaca 2x (abu-abu & hitam-putih) lalu digabung per baris (posisi y), supaya baris yang
+ * gagal di satu cara tetap terbaca di cara lain. score(teks) memilih bacaan terbaik untuk tiap baris.
+ */
+async function ocrRanking(file, onProgress, score = () => 1) {
   const Tesseract = await loadTesseract()
   const url = URL.createObjectURL(file)
   try {
@@ -30,10 +34,11 @@ async function ocrRanking(file, onProgress) {
     const w = Math.round(img.width * 0.67)
     const step = 1600
     const overlap = 90
-    const scale = w < 1200 ? 2 : 1
-    const worker = await Tesseract.createWorker('eng')
+    const scale = Math.max(1, Math.min(4, Math.ceil(700 / w)))
+    // eng + Jepang + Mandarin: nama seperti 永盛JD, ミナミコトナ, しらほし ikut terbaca (data bahasa diunduh sekali, lalu tersimpan di browser)
+    const worker = await Tesseract.createWorker(['eng', 'jpn', 'chi_sim'])
     await worker.setParameters({ tessedit_pageseg_mode: '6' })
-    let text = ''
+    const lines = [] // { y, h, text }
     const parts = Math.max(1, Math.ceil((img.height - overlap) / (step - overlap)))
     for (let k = 0, y = 0; y < img.height; k++, y += step - overlap) {
       const h = Math.min(step, img.height - y)
@@ -44,18 +49,55 @@ async function ocrRanking(file, onProgress) {
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(img, x0, y, w, h, 0, 0, c.width, c.height)
       const d = ctx.getImageData(0, 0, c.width, c.height)
+      let sum = 0
       for (let i = 0; i < d.data.length; i += 4) {
         const g = 0.299 * d.data[i] + 0.587 * d.data[i + 1] + 0.114 * d.data[i + 2]
         d.data[i] = d.data[i + 1] = d.data[i + 2] = g
+        sum += g
       }
       ctx.putImageData(d, 0, 0)
-      const r = await worker.recognize(c)
-      text += r.data.text + '\n'
+      const passes = [c]
+      // versi hitam-putih (ambang dari rata-rata terang gambar, berlaku untuk tema terang & gelap)
+      const mean = sum / (d.data.length / 4)
+      const dark = mean < 128
+      const t = dark ? mean + 45 : mean - 45
+      const c2 = document.createElement('canvas')
+      c2.width = c.width
+      c2.height = c.height
+      const d2 = new ImageData(new Uint8ClampedArray(d.data), d.width, d.height)
+      for (let i = 0; i < d2.data.length; i += 4) {
+        const on = dark ? d2.data[i] > t : d2.data[i] < t
+        d2.data[i] = d2.data[i + 1] = d2.data[i + 2] = on ? 0 : 255
+      }
+      c2.getContext('2d').putImageData(d2, 0, 0)
+      passes.push(c2)
+      for (const cv of passes) {
+        const r = await worker.recognize(cv)
+        for (const ln of r.data.lines || []) {
+          const text = (ln.text || '').trim()
+          if (!text) continue
+          lines.push({ y: y + (ln.bbox.y0 + ln.bbox.y1) / 2 / scale, h: (ln.bbox.y1 - ln.bbox.y0) / scale, text })
+        }
+      }
       onProgress?.(Math.round(((k + 1) / parts) * 100))
       if (y + h >= img.height) break
     }
     await worker.terminate()
-    return text
+    // gabungkan bacaan yang posisinya sama (satu baris di gambar), ambil yang skornya paling tinggi
+    lines.sort((a, b) => a.y - b.y)
+    const hs = lines.map((l) => l.h).sort((a, b) => a - b)
+    const tol = Math.max(4, (hs[Math.floor(hs.length / 2)] || 10) * 0.7)
+    const groups = []
+    for (const l of lines) {
+      const g = groups[groups.length - 1]
+      if (g && l.y - g.y <= tol) g.items.push(l)
+      else groups.push({ y: l.y, items: [l] })
+    }
+    return groups
+      .map((g) => g.items.map((l) => ({ text: l.text, s: score(l.text) })).sort((a, b) => b.s - a.s)[0])
+      .filter((x) => x.s >= 1.5) // buang potongan teks nyasar (mis. "5 3") yang bukan baris ranking
+      .map((x) => x.text)
+      .join('\n')
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 60000)
   }
@@ -157,6 +199,8 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
   const slots = ev.party_count * ev.party_size
 
   const load = useCallback(async () => {
+    // ranking Mirror World hanya untuk minggu berjalan: minggu lalu dihapus otomatis
+    await rpc('purge_old_mw_ranking').catch(() => {})
     const [r, rk, h] = await Promise.all([
       q(supabase.from('pz_rules').select('*').eq('id', 1)).catch(() => []),
       qAll(() => supabase.from('mw_ranking').select('*').eq('week', week).order('rank')).catch(() => []),
@@ -224,11 +268,25 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
       window.dispatchEvent(new Event('pz-rules-saved'))
     }, 'Aturan Polarity disimpan')
 
-  const toDraft = (rows) =>
-    rows.map((r) => {
+  const toDraft = (rows) => {
+    const seen = new Set()
+    const out = []
+    for (const r of rows) {
       const m = matchMember(r.name, active)
-      return { ...r, member_id: m?.member.id ?? null, sure: !!m?.sure }
-    })
+      const id = m?.member.id ?? null
+      if (id && seen.has(id)) continue // baris dobel (potongan screenshot yang tumpang tindih)
+      if (id) seen.add(id)
+      out.push({ ...r, rank: out.length + 1, member_id: id, sure: !!m?.sure })
+    }
+    return out
+  }
+  // skor bacaan OCR satu baris: nama cocok pasti > mirip > hanya terbaca angka
+  const ocrScore = (line) => {
+    const r = parseRanking(line)[0]
+    if (!r) return 0
+    const m = r.name === '?' ? null : matchMember(r.name, active)
+    return (m ? (m.sure ? 3 : 2) : 1) + (/[KMBT]$/i.test(fmtDamage(r.damage)) ? 0.5 : 0)
+  }
   // baca satu atau beberapa screenshot ranking (urutan file = urutan scroll), digabung lalu dibaca sekali
   const readShots = async (files) => {
     const imgs = [...(files || [])].filter((f) => f && f.type?.startsWith('image/'))
@@ -237,7 +295,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
       setOcr(0)
       let text = ''
       for (let i = 0; i < imgs.length; i++) {
-        text += (await ocrRanking(imgs[i], (pc) => setOcr(Math.round((i * 100 + pc) / imgs.length)))) + '\n'
+        text += (await ocrRanking(imgs[i], (pc) => setOcr(Math.round((i * 100 + pc) / imgs.length)), ocrScore)) + '\n'
       }
       const rows = parseRanking(text)
       if (!rows.length) throw new Error('Tidak ada nama + damage yang terbaca dari gambar ini')
