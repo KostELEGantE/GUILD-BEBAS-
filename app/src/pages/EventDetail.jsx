@@ -256,6 +256,7 @@ export default function EventDetail({ id, initialTab }) {
   const [mwRank, setMwRank] = useState(() => new Map())
   const [pzOfficers, setPzOfficers] = useState(() => new Set())
   const [pzRankMax, setPzRankMax] = useState(40)
+  const [pzLocked, setPzLocked] = useState(() => new Set()) // pemain non-officer yang dikunci moderator
   const [pzPicks, setPzPicks] = useState([]) // rekomendasi formula minggu ini
   const usePzRank = !!GUILD.pzFormula && ev?.mode === 'polarity_zone'
   useEffect(() => {
@@ -270,6 +271,7 @@ export default function EventDetail({ id, initialTab }) {
         .then((r) => {
           if (!alive) return
           setPzOfficers(new Set(r[0]?.officers || []))
+          setPzLocked(new Set(Object.keys(r[0]?.officer_lock || {}).map(Number).filter((id) => !(r[0]?.officers || []).includes(id))))
           setPzRankMax(r[0]?.rank_max || 40)
         })
         .catch(() => {})
@@ -982,6 +984,7 @@ export default function EventDetail({ id, initialTab }) {
                 <SlotFilled
                   m={memberById.get(s.member_id)}
                   officer={usePzRank && pzOfficers.has(s.member_id)}
+                  pzLock={usePzRank && pzLocked.has(s.member_id)}
                   dmgRank={usePzRank ? dpsRank.get(s.member_id) : undefined}
                   group={groupByMember.get(s.member_id)}
                   mine={myIds.has(s.member_id)}
@@ -1055,6 +1058,7 @@ export default function EventDetail({ id, initialTab }) {
       <SlotFilled
         m={memberById.get(s.member_id)}
         officer={usePzRank && pzOfficers.has(s.member_id)}
+                  pzLock={usePzRank && pzLocked.has(s.member_id)}
                   dmgRank={usePzRank ? dpsRank.get(s.member_id) : undefined}
         group={groupByMember.get(s.member_id)}
         mine={myIds.has(s.member_id)}
@@ -1983,11 +1987,11 @@ function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, fu
   )
 }
 
-function SlotFilled({ m, officer, dmgRank, group, mine, picked, dragging, drag, drop, over, swapTarget, onSwap, editable, onPick, onRemove, joined, canCheck, onToggleJoined }) {
+function SlotFilled({ m, officer, pzLock, dmgRank, group, mine, picked, dragging, drag, drop, over, swapTarget, onSwap, editable, onPick, onRemove, joined, canCheck, onToggleJoined }) {
   if (!m) return <div className="slot">?</div>
   return (
     <div
-      className={`slot slot-filled ${officer ? 'slot-officer' : ''} ${joined ? 'slot-joined' : ''} ${mine ? 'slot-mine' : ''} ${picked ? 'slot-picked' : ''} ${group ? 'slot-group' : ''} ${drag ? 'draggable' : ''} ${dragging ? 'is-dragging' : ''} ${over ? 'slot-swap-over' : ''} ${swapTarget ? 'slot-swap-target' : ''}`}
+      className={`slot slot-filled ${officer ? 'slot-officer' : ''} ${pzLock ? 'slot-pzlock' : ''} ${joined ? 'slot-joined' : ''} ${mine ? 'slot-mine' : ''} ${picked ? 'slot-picked' : ''} ${group ? 'slot-group' : ''} ${drag ? 'draggable' : ''} ${dragging ? 'is-dragging' : ''} ${over ? 'slot-swap-over' : ''} ${swapTarget ? 'slot-swap-target' : ''}`}
       {...(drag || {})}
       {...(drop || {})}
       onClick={swapTarget ? (e) => {
@@ -1995,7 +1999,7 @@ function SlotFilled({ m, officer, dmgRank, group, mine, picked, dragging, drag, 
         onSwap()
       } : undefined}
       style={group ? { '--g': groupColor(group.id) } : undefined}
-      title={`${dmgRank != null ? `Rank DPS #${dmgRank} · ` : ''}${officer ? '👑 Officer · ' : ''}${m.name} · ${m.class ?? '–'} · ${m.role ?? '–'} · GS ${fmtNum(m.gear_score)}${group ? ` · Party fix: ${group.name}` : ''}`}
+      title={`${dmgRank != null ? `Rank DPS #${dmgRank} · ` : ''}${officer ? '👑 Officer · ' : ''}${pzLock ? '🔒 Dikunci · ' : ''}${m.name} · ${m.class ?? '–'} · ${m.role ?? '–'} · GS ${fmtNum(m.gear_score)}${group ? ` · Party fix: ${group.name}` : ''}`}
     >
       {onToggleJoined !== undefined && (
         <button
@@ -2016,6 +2020,7 @@ function SlotFilled({ m, officer, dmgRank, group, mine, picked, dragging, drag, 
         <div className="slot-name notranslate">
           {dmgRank != null && <span className="slot-dmg-rank" title="Rank DPS Mirror World minggu ini">{`#${dmgRank}`}</span>}
           {officer && <span className="officer-crown" title="Officer (privilege Polarity)">👑</span>}
+          {pzLock && <span className="officer-crown" title="Dikunci moderator ke party ini (bukan officer)">🔒</span>}
           {m.name}
         </div>
         {(over || swapTarget) && <div className="slot-swap-hint">⇄ Tukar</div>}

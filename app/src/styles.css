@@ -1564,3 +1564,6 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .carry-week { align-items: center; flex-wrap: wrap; margin: 6px 0; font-size: 15px; }
 .pz-tag.pz-locked, .pz-chip.pz-locked, .pz-mini.pz-locked { border-color: rgba(120, 200, 255, .55); color: #9fd4ff; }
 .pz-lock-row.is-extra { background: rgba(120, 200, 255, .08); }
+/* Polarity: pemain non-officer yang dikunci moderator */
+.slot.slot-pzlock { border-color: #6cc3ff !important; background: linear-gradient(90deg, rgba(108, 195, 255, .20), rgba(108, 195, 255, .05)) !important; box-shadow: 0 0 0 1px rgba(108, 195, 255, .55), 0 0 12px rgba(108, 195, 255, .25); }
+.slot.slot-pzlock .slot-name { color: #a9dcff; }

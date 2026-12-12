@@ -259,6 +259,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
     run(async () => {
       await rpc('set_pz_officer_lock', { p_lock: next })
       setRules((r) => ({ ...r, officer_lock: next }))
+      window.dispatchEvent(new Event('pz-rules-saved'))
     }, msg)
   const setLock = (id, partyNo) => {
     const next = { ...lock }
