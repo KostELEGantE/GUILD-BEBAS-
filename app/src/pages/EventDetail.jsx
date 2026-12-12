@@ -255,6 +255,7 @@ export default function EventDetail({ id, initialTab }) {
   // Polarity (Syndicate): ranking damage Mirror World minggu ini untuk mengurutkan daftar "Belum bergabung"
   const [mwRank, setMwRank] = useState(() => new Map())
   const [pzOfficers, setPzOfficers] = useState(() => new Set())
+  const [pzRankMax, setPzRankMax] = useState(40)
   const [pzPicks, setPzPicks] = useState([]) // rekomendasi formula minggu ini
   const usePzRank = !!GUILD.pzFormula && ev?.mode === 'polarity_zone'
   useEffect(() => {
@@ -265,8 +266,12 @@ export default function EventDetail({ id, initialTab }) {
         .then((rows) => alive && setMwRank(new Map(rows.filter((r) => r.member_id).map((r) => [r.member_id, r.rank]))))
         .catch(() => {})
     const loadRules = () =>
-      q(supabase.from('pz_rules').select('officers').eq('id', 1))
-        .then((r) => alive && setPzOfficers(new Set(r[0]?.officers || [])))
+      q(supabase.from('pz_rules').select('*').eq('id', 1))
+        .then((r) => {
+          if (!alive) return
+          setPzOfficers(new Set(r[0]?.officers || []))
+          setPzRankMax(r[0]?.rank_max || 40)
+        })
         .catch(() => {})
     load()
     loadRules()
@@ -374,6 +379,7 @@ export default function EventDetail({ id, initialTab }) {
     [...mwRank]
       .filter(([id]) => !pzOfficers.has(id))
       .sort((a, b) => a[1] - b[1])
+      .slice(0, pzRankMax)
       .map(([id], i) => [id, i + 1]),
   )
   // Polarity: daftar lengkap rank DPS Mirror World, urut #1 ke bawah, beserta party-nya (kalau sudah masuk)
@@ -1882,7 +1888,7 @@ function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, fu
       {showRankList && (
         <div className="rank-list">
           <button className="rank-list-head" onClick={() => setRankOpen(!rankOpen)}>
-            <b>{`🏆 Rank DPS Mirror World · ${rankRows.length}`}</b>
+            <b title="Ranking damage Mirror World minggu ini, tanpa officer">{`🏆 Rank DPS · ${rankRows.length}`}</b>
             <span className="small muted">{`${rankRows.filter((r) => !r.party).length} belum di party · ${rankRows.filter((r) => r.party).length} sudah (disembunyikan)`}</span>
             <span className="small muted">{rankOpen ? '▲' : '▼'}</span>
           </button>

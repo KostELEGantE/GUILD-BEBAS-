@@ -110,6 +110,9 @@ export function matchMember(name, members) {
   return null
 }
 
+/** Rank DPS yang dipakai: maksimal 40 pemain (officer tidak dihitung) */
+export const RANK_MAX = 40
+
 export const isTank = (m) => /knight|paladin/i.test(m?.class || '')
 export const isPriest = (m) => /priest/i.test(m?.class || '')
 
@@ -157,6 +160,7 @@ export function computeFormula({ members, rules, ranking, history, week, slots, 
     ranking
       .filter((r) => r.member_id && !offSet.has(r.member_id))
       .sort((a, b) => a.rank - b.rank)
+      .slice(0, rules.rank_max || RANK_MAX)
       .map((r, i) => [r.member_id, i + 1]),
   )
   const picks = []
@@ -178,7 +182,8 @@ export function computeFormula({ members, rules, ranking, history, week, slots, 
     : recommended.slice(0, rules.rotation_size ?? 8).map((x) => x.member.id)
   rotation.forEach((id) => add(id, 'priest_rot'))
 
-  const byRank = [...ranking].filter((r) => r.member_id).sort((a, b) => a.rank - b.rank)
+  // hanya N besar (tanpa officer, N = rules.rank_max, default 40); di luar itu tidak dipakai
+  const byRank = [...ranking].filter((r) => r.member_id && rankOf.has(r.member_id)).sort((a, b) => a.rank - b.rank)
   for (const r of byRank) add(r.member_id, 'damage')
   const out = byRank.filter((r) => active.has(r.member_id) && !taken.has(r.member_id)).map((r) => ({ member: active.get(r.member_id), rank: rankOf.get(r.member_id) ?? r.rank }))
   return { picks, rotation, manual, recommended, out }

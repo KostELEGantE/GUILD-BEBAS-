@@ -1493,3 +1493,10 @@ td.is-focus { background: rgba(227,180,90,.05); font-weight: 600; }
 .rank-q.is-pick { background: rgba(233, 185, 73, .22); color: #ffd772; }
 /* tanda peringatan: kursor tanda tanya supaya orang tahu bisa diarahkan untuk penjelasan */
 .pill-warn[title], .pill-grey[title], .pill[title], .pz-flag[title], .party-alert[title], .section-tag.warn[title], .text-red[title], .multi-acct[title], td[title] { cursor: help; }
+.pz-rankmax { align-items: center; flex-wrap: wrap; margin: 2px 0 8px; }
+.pz-num { width: 70px; }
+/* judul daftar rank: judul satu baris, ringkasan di bawahnya */
+.rank-list-head { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; }
+.rank-list-head b { grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank-list-head > span:last-child { grid-column: 2; grid-row: 1; }
+.rank-list-head > span.small.muted:nth-of-type(1) { grid-column: 1 / -1; grid-row: 2; }

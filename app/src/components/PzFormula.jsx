@@ -4,7 +4,7 @@ import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import MemberPicker from './MemberPicker.jsx'
 import JobIcon from './JobIcon.jsx'
 import { loadTesseract } from './ScreenshotFill.jsx'
-import { arrangeParties, computeFormula, fmtDamage, isPriest, isTank, matchMember, parseRanking, shiftWeek, weekOf } from '../lib/pzFormula.js'
+import { RANK_MAX, arrangeParties, computeFormula, fmtDamage, isPriest, isTank, matchMember, parseRanking, shiftWeek, weekOf } from '../lib/pzFormula.js'
 import { fmtNum } from '../lib/util.js'
 
 export const REASON = {
@@ -230,6 +230,16 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
   }, [active])
   const positions = useMemo(() => [...byPosition.entries()].map(([p, ms]) => [p, ms.length]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), [byPosition])
   const officerIds = rules?.officers || []
+  const rankMax = rules?.rank_max || RANK_MAX
+  const saveRankMax = (v) => {
+    const n = Math.round(Number(v))
+    if (!n || n < 1 || n > 200 || n === rankMax) return
+    run(async () => {
+      await rpc('set_pz_rank_max', { p_max: n })
+      setRules((r) => ({ ...r, rank_max: n }))
+      window.dispatchEvent(new Event('pz-rules-saved'))
+    }, `Rank DPS dipakai maksimal ${n} pemain (tanpa officer)`)
+  }
   // calon officer: member dengan Position yang dicentang (kosong = semua Position selain Member)
   const officerCands = useMemo(() => {
     const on = new Set((rules?.officer_positions || []).map((x) => x.toLowerCase()))
@@ -323,7 +333,16 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
   }
   const saveDraft = () =>
     run(async () => {
-      const rows = draft.map((r, i) => ({ rank: i + 1, name: r.name, member_id: r.member_id, damage: r.damage }))
+      // simpan sampai N pemain non-officer saja (officer tetap disimpan supaya nomor rank sesuai game)
+      const offSet = new Set(officerIds)
+      let nonOff = 0
+      const kept = []
+      for (const r of draft) {
+        if (nonOff >= rankMax) break
+        kept.push(r)
+        if (!offSet.has(r.member_id)) nonOff++
+      }
+      const rows = kept.map((r, i) => ({ rank: i + 1, name: r.name, member_id: r.member_id, damage: r.damage }))
       await rpc('save_mw_ranking', { p_week: week, p_rows: rows })
       setDraft(null)
       await load()
@@ -564,6 +583,21 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
           </div>
 
           <h3>2 · Ranking damage Mirror World</h3>
+          <div className="row gap-sm pz-rankmax" title="Berapa banyak pemain dari ranking yang dipakai formula & ditampilkan di daftar Rank DPS. Officer tidak dihitung. Yang tidak kebagian slot jadi cadangan.">
+            <span className="small">Pakai</span>
+            <input
+              key={rankMax}
+              type="number"
+              min="1"
+              max="200"
+              className="pz-num"
+              defaultValue={rankMax}
+              disabled={busy}
+              onBlur={(e) => saveRankMax(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+            <span className="small">pemain teratas dari ranking (officer tidak dihitung)</span>
+          </div>
           {!draft && (
             <div
               className={`pz-input ${dropOver ? 'is-drop' : ''}`}
@@ -768,12 +802,16 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
               </span>
             ))}
           </div>
-          {result.picks.length < slots && (
-            <div className="banner small pz-remind">
-              {`⚠ Kurang ${slots - result.picks.length} slot: ranking Mirror World hanya ${saved.length || ranking.length} nama. Upload ranking lebih panjang (sampai sekitar rank ${(saved.length || ranking.length) + (slots - result.picks.length) + 8}) supaya slot penuh + 8 cadangan.`}
-            </div>
-          )}
-          <h3>{`🪑 Cadangan (queue) · ${Math.min(8, result.out.length)}/8`}</h3>
+          {(() => {
+            const offSet = new Set(officerIds)
+            const n = Math.min(rankMax, (saved.length ? saved : ranking).filter((r) => r.member_id && !offSet.has(r.member_id)).length)
+            return n < rankMax || result.picks.length < slots ? (
+              <div className="banner small pz-remind" title={`Formula memakai maksimal ${rankMax} pemain dari ranking Mirror World, officer tidak dihitung. Yang tidak kebagian slot jadi cadangan.`}>
+                {`⚠ Ranking baru ${n}/${rankMax} pemain (tanpa officer)${result.picks.length < slots ? `, kurang ${slots - result.picks.length} slot` : ''}. Upload ranking sampai ${rankMax} pemain non-officer supaya slot penuh + cadangan.`}
+              </div>
+            ) : null
+          })()}
+          <h3>{`🪑 Cadangan (queue) · ${Math.min(8, result.out.length)} · dari ${rankMax} besar`}</h3>
           {result.out.length === 0 ? (
             <p className="muted small">Belum ada cadangan: semua nama di ranking sudah dapat slot. Upload ranking sampai 8 nama setelah yang terakhir terpilih.</p>
           ) : (
