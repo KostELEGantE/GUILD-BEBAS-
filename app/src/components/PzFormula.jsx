@@ -210,6 +210,12 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
     setSaved(rk)
     setHistory(h)
   }, [week])
+  // perubahan dari moderator lain (realtime) -> muat ulang panel
+  useEffect(() => {
+    const re = () => load().catch?.(() => {})
+    window.addEventListener('pz-live', re)
+    return () => window.removeEventListener('pz-live', re)
+  }, [load])
   useEffect(() => {
     load()
   }, [load])

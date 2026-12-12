@@ -277,6 +277,22 @@ export default function EventDetail({ id, initialTab }) {
         loadRules()
       }
     }
+    // live: perubahan aturan / ranking / rotasi oleh moderator lain langsung terlihat tanpa refresh
+    const reRank = debounce(() => {
+      load()
+      window.dispatchEvent(new Event('pz-live'))
+    }, 250)
+    const reRules = debounce(() => {
+      loadRules()
+      window.dispatchEvent(new Event('pz-live'))
+    }, 250)
+    const reRot = debounce(() => window.dispatchEvent(new Event('pz-live')), 250)
+    const ch = supabase
+      .channel(`pz-live-${ev?.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mw_ranking' }, reRank)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pz_rules' }, reRules)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pz_rotation' }, reRot)
+      .subscribe()
     window.addEventListener('pz-ranking-saved', load)
     window.addEventListener('pz-rules-saved', loadRules)
     document.addEventListener('visibilitychange', onVisible)
@@ -287,6 +303,10 @@ export default function EventDetail({ id, initialTab }) {
       window.removeEventListener('pz-rules-saved', loadRules)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
+      reRank.cancel()
+      reRules.cancel()
+      reRot.cancel()
+      supabase.removeChannel(ch)
     }
   }, [usePzRank])
   if (ev === null) return <div className="muted pad">Memuat…</div>
