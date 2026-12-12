@@ -1561,3 +1561,4 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .carry-page .banner { font-size: 14.5px; }
 .carry-page .carry-preview { max-width: 420px; max-height: 240px; }
 .carry-page .boss-btn { min-height: 140px; justify-content: flex-start; }
+.carry-week { align-items: center; flex-wrap: wrap; margin: 6px 0; font-size: 15px; }

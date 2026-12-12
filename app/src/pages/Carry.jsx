@@ -4,7 +4,7 @@ import { supabase, qAll, rpc } from '../lib/supabase.js'
 import JobIcon from '../components/JobIcon.jsx'
 import MemberPicker from '../components/MemberPicker.jsx'
 import { loadTesseract } from '../components/ScreenshotFill.jsx'
-import { matchMember } from '../lib/pzFormula.js'
+import { matchMember, weekOf, shiftWeek } from '../lib/pzFormula.js'
 import { debounce, fmtNum } from '../lib/util.js'
 import bossAwakening from '../assets/boss_awakening.webp'
 import bossTomb from '../assets/boss_tomb_king.webp'
@@ -382,9 +382,23 @@ export default function Carry() {
       await load()
     }, `Report ${dName(dungeon)} · ${diffOf(diff)[1]} disimpan`)
 
-  // ---- rekap: tingkat tertinggi per member per dungeon ----
+  // ---- rekap per minggu (reset setiap Senin WIB) ----
+  // minggu dungeon reset Senin 05:00 WIB: minggu sebuah waktu = Senin (WIB) dari (waktu - 5 jam)
+  const resetWeek = (t) => weekOf(new Date(new Date(t).getTime() - 5 * 3600e3))
+  // waktu clear: jam simpan report kalau tanggalnya sama, kalau tidak tanggal clear jam 12:00 WIB
+  const clearTime = (r) => {
+    const created = new Date(r.created_at)
+    const createdDay = new Date(created.getTime() + 7 * 3600e3).toISOString().slice(0, 10)
+    return createdDay === r.cleared_on ? created : new Date(`${r.cleared_on}T12:00:00+07:00`)
+  }
+  const [week, setWeek] = useState(() => resetWeek(new Date()))
+  const wkReports = useMemo(() => reports.filter((r) => resetWeek(clearTime(r)) === week), [reports, week])
+  const fmtD = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const isThisWeek = week === resetWeek(new Date())
+
+  // ---- rekap: tingkat tertinggi per member per dungeon (minggu terpilih) ----
   const best = useMemo(() => {
-    const rep = new Map(reports.map((r) => [r.id, r]))
+    const rep = new Map(wkReports.map((r) => [r.id, r]))
     const b = new Map() // `${member}|${dungeon}` -> {diff, date, carrier}
     for (const c of clears) {
       const r = rep.get(c.report_id)
@@ -395,7 +409,7 @@ export default function Carry() {
         b.set(k, { diff: r.difficulty, date: r.cleared_on, carrier: r.carrier_id })
     }
     return b
-  }, [reports, clears])
+  }, [wkReports, clears])
   const [q, setQ] = useState('')
   const [need, setNeed] = useState('') // "dungeon|diff": tampilkan yang belum clear tingkat itu
   const [tab, setTab] = useState('rekap')
@@ -412,13 +426,13 @@ export default function Carry() {
 
   const carryCount = useMemo(() => {
     const n = new Map()
-    const rep = new Map(reports.map((r) => [r.id, r]))
+    const rep = new Map(wkReports.map((r) => [r.id, r]))
     for (const c of clears) {
       const r = rep.get(c.report_id)
       if (r?.carrier_id && r.carrier_id !== c.member_id) n.set(r.carrier_id, (n.get(r.carrier_id) || 0) + 1)
     }
     return [...n.entries()].sort((a, b) => b[1] - a[1])
-  }, [reports, clears])
+  }, [wkReports, clears])
 
   const pickedSet = new Set(picked.map((x) => x.id))
 
@@ -661,12 +675,29 @@ export default function Carry() {
           onClose={() => setPickOpen(false)}
         />
       )}
+      <div className="row gap-sm carry-week">
+        <button className="btn btn-ghost btn-sm" onClick={() => setWeek(shiftWeek(week, -1))} title="Minggu sebelumnya">
+          ◀
+        </button>
+        <b title="Dungeon reset setiap Senin jam 05:00 WIB">{`Minggu ${fmtD(week)} 05:00 – ${fmtD(shiftWeek(week, 1))} 04:59`}</b>
+        <button className="btn btn-ghost btn-sm" disabled={isThisWeek} onClick={() => setWeek(shiftWeek(week, 1))} title="Minggu berikutnya">
+          ▶
+        </button>
+        {!isThisWeek && (
+          <button className="btn btn-ghost btn-sm" onClick={() => setWeek(resetWeek(new Date()))}>
+            Minggu ini
+          </button>
+        )}
+        <span className="muted small" title="Rekap clear dihitung ulang setiap Senin jam 05:00 WIB, sama dengan reset dungeon di game. Report minggu lalu tetap tersimpan dan bisa dilihat dengan ◀.">
+          🔄 Reset setiap Senin 05:00 WIB
+        </span>
+      </div>
       <div className="tabs">
         <button className={tab === 'rekap' ? 'active' : ''} onClick={() => setTab('rekap')}>
           Rekap clear
         </button>
         <button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}>
-          {`Riwayat report · ${reports.length}`}
+          {`Riwayat report · ${wkReports.length}`}
         </button>
       </div>
 
@@ -743,8 +774,8 @@ export default function Carry() {
         </div>
       ) : (
         <div className="card">
-          {reports.length === 0 && <p className="muted">Belum ada report.</p>}
-          {reports
+          {wkReports.length === 0 && <p className="muted">Belum ada report minggu ini.</p>}
+          {wkReports
             .slice()
             .reverse()
             .map((r) => {
