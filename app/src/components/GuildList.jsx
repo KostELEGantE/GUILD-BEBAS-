@@ -183,7 +183,7 @@ export default function GuildList() {
                   </td>
                   <td>
                     {!m.user_id ? <span className="muted">belum punya akun</span> : <span className="notranslate">{m.owner?.display_name ?? 'diklaim'}</span>}
-                    {!m.last_import_at && <span className="pill">tidak ada di daftar guild</span>}
+                    {!m.last_import_at && <span className="pill" title="Didaftarkan sendiri oleh player dan belum pernah muncul di import roster: bisa salah ketik nama, atau belum masuk guild">tidak ada di daftar guild</span>}
                     {m.prev_names?.length > 0 && <div className="muted small notranslate">{`↩ ${m.prev_names.join(', ')}`}</div>}
                   </td>
                   <td className="actions">

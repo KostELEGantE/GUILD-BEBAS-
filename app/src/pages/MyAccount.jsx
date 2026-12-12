@@ -225,7 +225,7 @@ export default function MyAccount() {
             <div key={m.id} className="char-row">
               <JobIcon m={m} size={36} />
               <div className="grow">
-                <b className="notranslate">{m.name}</b> <span className="pill pill-grey">Bukan member</span>
+                <b className="notranslate">{m.name}</b> <span className="pill pill-grey" title="Karakter ini tidak ada di import member terakhir guild">Bukan member</span>
                 <div className="muted small">{`${m.class || '–'} · Lv ${m.level ?? '–'} · CP ${fmtNum(m.gear_score)}`}</div>
               </div>
             </div>

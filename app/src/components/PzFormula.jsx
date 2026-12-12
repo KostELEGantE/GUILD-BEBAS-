@@ -393,7 +393,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
       <div className="pz-rule">
         <div className="pz-rule-head">
           <b>{label}</b>
-          <span className={`pill ${ids.length === want ? 'pill-ok' : 'pill-warn'}`}>{`${ids.length}/${want}`}</span>
+          <span className={`pill ${ids.length === want ? 'pill-ok' : 'pill-warn'}`} title={ids.length === want ? 'Sudah lengkap' : `Belum lengkap: baru ${ids.length} dari ${want}. Klik "+ Pilih" untuk menambah.`}>{`${ids.length}/${want}`}</span>
           <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setPick({ key, filter })}>
             + Pilih
           </button>
@@ -461,7 +461,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
             <div className="pz-rule pz-rule-wide">
               <div className="pz-rule-head">
                 <b>👑 Officer</b>
-                <span className={`pill ${officerIds.length === 7 ? 'pill-ok' : 'pill-warn'}`}>{`${officerIds.length}/7`}</span>
+                <span className={`pill ${officerIds.length === 7 ? 'pill-ok' : 'pill-warn'}`} title={officerIds.length === 7 ? 'Officer lengkap' : `Officer baru ${officerIds.length} dari 7. Klik nama di bawah untuk memilih.`}>{`${officerIds.length}/7`}</span>
               </div>
               <div className="pz-chips">
                 <span className="muted small">Position officer:</span>
@@ -649,12 +649,17 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
                               className="pz-name"
                               defaultValue={m?.name ?? ''}
                               placeholder="⚠ tidak cocok"
+                              title={m ? `Dicocokkan ke ${m.name}` : `"${r.name}" tidak ditemukan di roster (salah baca, nama sudah diganti, atau bukan member). Ketik / pilih karakter yang benar, atau hapus baris ini.`}
                               onChange={(e) => {
                                 const hit = active.find((x) => x.name === e.target.value)
                                 setDraft(draft.map((x, j) => (j === i ? { ...x, member_id: hit?.id ?? null, sure: !!hit } : x)))
                               }}
                             />
-                            {m && !r.sure && <span className="pz-flag" title="Tebakan dari nama yang mirip">⚠</span>}
+                            {m && !r.sure && (
+                              <span className="pz-flag" title={`Cocok tapi tidak 100% pasti: terbaca "${r.name}", dicocokkan ke "${m.name}" (beda huruf, 0/O, atau nama lama). Biarkan kalau benar, ganti kalau salah.`}>
+                                ⚠
+                              </span>
+                            )}
                           </td>
                           <td>{fmtDamage(r.damage)}</td>
                           <td>
@@ -689,7 +694,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
             </div>
           )}
           <div className="row gap-sm pz-rot-bar">
-            <span className={`pill ${rotIds.length === rules.rotation_size ? 'pill-ok' : 'pill-warn'}`}>
+            <span className={`pill ${rotIds.length === rules.rotation_size ? 'pill-ok' : 'pill-warn'}`} title={rotIds.length ? `${rotIds.length} dari ${rules.rotation_size} priest rotasi dipilih` : 'Belum ada priest rotasi yang dipilih minggu ini: hasil memakai rekomendasi ⭐ sementara'}>
               {rotIds.length ? `Dipilih ${rotIds.length}/${rules.rotation_size}` : 'Belum dipilih'}
             </span>
             <button className="btn btn-ghost btn-sm" disabled={busy || !recTop.length} onClick={() => saveRotation(recTop)}>

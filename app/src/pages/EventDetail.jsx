@@ -898,7 +898,7 @@ export default function EventDetail({ id, initialTab }) {
         />
         <div className="party-meta">{roleCount.length ? roleCount.map(([r, n]) => `${n}${r}`).join(' ') : ' '}</div>
         {noHealer && (
-          <div className="party-alert" title="Party ini belum punya Healer (mis. High Priest)">
+          <div className="party-alert" title="Party ini belum punya Healer (mis. High Priest / Alithea). Tanpa healer party gampang kalah: taruh minimal 1 healer.">
             ⚠ Tidak ada healer
           </div>
         )}
@@ -1415,7 +1415,7 @@ export default function EventDetail({ id, initialTab }) {
                       {shooting === sec.name ? '⏳ Memotret…' : `📸 Foto ${sec.name}`}
                     </button>
                     {isBoard && sec.attend && <span className="section-tag">dihitung hadir</span>}
-                    {noHealerIn(sec) > 0 && <span className="section-tag warn">⚠ {noHealerIn(sec)} party tanpa healer</span>}
+                    {noHealerIn(sec) > 0 && <span className="section-tag warn" title="Jumlah party di bagian ini yang belum punya Healer. Party-nya ditandai merah di papan.">⚠ {noHealerIn(sec)} party tanpa healer</span>}
                   </h2>
                   <div className={`party-grid compact ${i > 0 ? 'sub-grid' : ''}`} style={balancedCols(sec.parties)}>
                     {Array.from({ length: sec.parties }, (_, j) => partyCard(sec.from + j))}
@@ -1907,13 +1907,13 @@ function NotJoined({ list, rankOf, rankRows, isAdmin, selfPlace = true, busy, fu
                     {r.party ? (
                       <span className="pill pill-ok rank-party notranslate" title="Sudah masuk party">{`✓ ${r.party}`}</span>
                     ) : !r.m.active ? (
-                      <span className="pill pill-grey">Bukan member</span>
+                      <span className="pill pill-grey" title="Ada di ranking, tapi sudah tidak ada di roster guild (import member terakhir)">Bukan member</span>
                     ) : free && canAdd(r.m) ? (
                       <button className="btn btn-sm" disabled={busy} onClick={() => onAdd(r.id)}>
                         + Party
                       </button>
                     ) : (
-                      <span className="pill pill-warn">Belum di party</span>
+                      <span className="pill pill-warn" title="Sudah daftar ke event, tapi belum ditaruh di party mana pun">Belum di party</span>
                     )}
                   </li>
                 )
@@ -2014,7 +2014,7 @@ function SlotFilled({ m, officer, dmgRank, group, mine, picked, dragging, drag, 
         </div>
         {(over || swapTarget) && <div className="slot-swap-hint">⇄ Tukar</div>}
         <div className="slot-sub">
-          {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir">Bukan member</span> : null}
+          {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir: sudah keluar guild atau ganti nama yang belum terdeteksi">Bukan member</span> : null}
           <TitleBadge title={m.title} size={13} />
           <NewMemberBadge m={m} short />
           {m.class ?? '–'} · {fmtNum(m.gear_score)}

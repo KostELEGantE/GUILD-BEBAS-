@@ -110,7 +110,7 @@ function JoinSettings() {
                               ⚠ Tidak ada di daftar guild
                             </span>
                           ) : m.user_id ? (
-                            <span className="pill pill-warn">{`⚠ Sudah dimiliki ${m.owner?.display_name ?? 'akun lain'}`}</span>
+                            <span className="pill pill-warn" title="Karakter ini sudah terhubung ke akun lain. Kalau salah, lepas dulu dari akun itu.">{`⚠ Sudah dimiliki ${m.owner?.display_name ?? 'akun lain'}`}</span>
                           ) : (
                             <span className="pill pill-ok" title={m.active ? 'Member aktif' : 'Bukan member (tidak ada di import terakhir)'}>
                               {`✓ ${m.class ?? 'Ada'}${m.gear_score ? ` · CP ${fmtNum(m.gear_score)}` : ''}${m.active ? '' : ' · bukan member'}`}
@@ -819,9 +819,9 @@ function AdminUsers() {
                           <span key={m.id} className="claim-chip" title={`${m.class} · GS ${fmtNum(m.gear_score)}`}>
                             <b className="notranslate">{m.name}</b>
                             <span className="muted">{` · ${m.class || '–'} · ${m.role || '–'} · Lv ${m.level ?? '–'} · GS ${fmtNum(m.gear_score)}`}</span>
-                            {!m.last_import_at && <span className="pill">tidak ada di daftar guild</span>}
+                            {!m.last_import_at && <span className="pill" title="Didaftarkan sendiri oleh player dan belum pernah muncul di import roster: bisa salah ketik nama, atau belum masuk guild">tidak ada di daftar guild</span>}
                             {m.prev_names?.length > 0 && <span className="muted notranslate">{` ↩ ${m.prev_names.join(', ')}`}</span>}
-                            {!m.active && <span className="pill pill-grey">Bukan member</span>}
+                            {!m.active && <span className="pill pill-grey" title="Tidak ada di import member terakhir: sudah keluar guild">Bukan member</span>}
                             <button title="Lepas klaim" disabled={busy} onClick={() => unclaim(p, m)}>
                               ✕
                             </button>

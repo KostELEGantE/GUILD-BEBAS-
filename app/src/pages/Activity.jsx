@@ -495,7 +495,7 @@ function GlDetail({ g, members, att, stats, meta, search, weekAfk, onBack, onCha
                     <span className={`role-tag role-${r.role}`}>{ROLE_LABEL[r.role]}</span>
                   )}
                 </td>
-                <td data-label="Skor" className={`num ${r.score != null && r.score < LOW_SCORE ? 'text-red' : ''}`}>
+                <td data-label="Skor" className={`num ${r.score != null && r.score < LOW_SCORE ? 'text-red' : ''}`} title={r.score != null && r.score < LOW_SCORE ? `Merah: skor di bawah ${Math.round(LOW_SCORE * 100)}%, dianggap AFK / kurang aktif di GL ini` : undefined}>
                   {r.score == null ? '–' : `${Math.round(r.score * 100)}%`}
                 </td>
                 <td data-label="Objective">
@@ -509,7 +509,7 @@ function GlDetail({ g, members, att, stats, meta, search, weekAfk, onBack, onCha
                     '–'
                   )}
                 </td>
-                <td data-label="AFK/mgg" className={`num ${(weekAfk.get(r.m?.id)?.afk || 0) >= 2 ? 'text-red' : ''}`}>
+                <td data-label="AFK/mgg" className={`num ${(weekAfk.get(r.m?.id)?.afk || 0) >= 2 ? 'text-red' : ''}`} title={(weekAfk.get(r.m?.id)?.afk || 0) >= 2 ? 'Merah: AFK 2x atau lebih minggu ini' : undefined}>
                   {r.m && weekAfk.get(r.m.id) ? `${weekAfk.get(r.m.id).afk}/${weekAfk.get(r.m.id).gl}` : '–'}
                   {r.m && weekAfk.get(r.m.id)?.miss ? <div className="small act-miss-txt">{`✗ ${weekAfk.get(r.m.id).miss} absent`}</div> : null}
                 </td>
@@ -1105,7 +1105,7 @@ export default function Activity() {
                 <div className="small muted">
                   {g.maps.length ? (
                     <>
-                      {afkPerGl.get(g.s.id) ? <span className="text-red">{`⚠ ${afkPerGl.get(g.s.id)} AFK`}</span> : null}
+                      {afkPerGl.get(g.s.id) ? <span className="text-red" title="Jumlah member yang skornya di bawah batas di GL ini (dianggap AFK / kurang aktif)">{`⚠ ${afkPerGl.get(g.s.id)} AFK`}</span> : null}
                       {missPerGl.get(g.s.id) ? <span className="act-miss-txt">{`✗ ${missPerGl.get(g.s.id)} absent`}</span> : null}
                       <MapTags maps={g.maps} />
                       {g.enemy ? <span>{`vs ${g.enemy}`}</span> : null}
@@ -1267,7 +1267,7 @@ export default function Activity() {
                       ))}
                     </div>
                   </td>
-                  <td data-label="Skor" className={`num ${r.avgScore != null && r.avgScore < LOW_SCORE ? 'text-red' : ''}`}>
+                  <td data-label="Skor" className={`num ${r.avgScore != null && r.avgScore < LOW_SCORE ? 'text-red' : ''}`} title={r.avgScore != null && r.avgScore < LOW_SCORE ? `Merah: rata-rata skor di bawah ${Math.round(LOW_SCORE * 100)}% (kurang aktif)` : undefined}>
                     {r.avgScore == null ? (
                       '–'
                     ) : (
@@ -1294,7 +1294,7 @@ export default function Activity() {
                   <td data-label="Absent" className="num">
                     {r.glWithStats ? <span className={r.missedN ? 'act-miss-txt' : 'muted'}>{`${r.missedN}× / ${r.glWithStats}`}</span> : '–'}
                   </td>
-                  <td data-label="AFK / minggu" className={`num ${r.maxWeek?.afk >= 2 ? 'text-red' : ''}`}>
+                  <td data-label="AFK / minggu" className={`num ${r.maxWeek?.afk >= 2 ? 'text-red' : ''}`} title={r.maxWeek?.afk >= 2 ? 'Merah: pernah AFK 2x atau lebih dalam satu minggu' : undefined}>
                     {r.maxWeek ? `${r.maxWeek.afk}/${r.maxWeek.gl} · ${weekLabel(r.maxWeek.wk)}` : '–'}
                   </td>
                   <td data-label="Terakhir hadir">{r.lastSeen ? dateFmt(r.lastSeen) : '–'}</td>
