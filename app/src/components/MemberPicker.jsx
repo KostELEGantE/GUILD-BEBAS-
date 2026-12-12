@@ -13,7 +13,7 @@ import JobIcon from './JobIcon.jsx'
  * forGroupId: dipakai di halaman Party fix. Semua pemain tampil (hanya nama + label party fix);
  * yang sudah punya party fix lain ditandai dan tidak bisa dipilih.
  */
-export default function MemberPicker({ title, excludeIds, onlyIf, recommend, onPick, onClose, priorityGroupIds, onPickGroup, forGroupId }) {
+export default function MemberPicker({ title, excludeIds, onlyIf, recommend, recommendTitle, onPick, onClose, priorityGroupIds, onPickGroup, forGroupId }) {
   const { members, groupByMember, groups } = useApp()
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
@@ -164,7 +164,7 @@ export default function MemberPicker({ title, excludeIds, onlyIf, recommend, onP
           {recs.length > 0 && (
             <div className="picker-prio picker-rec">
               <div className="picker-prio-head">
-                <b className="small">{`⭐ Rekomendasi minggu ini · ${recs.length} belum masuk party`}</b>
+                <b className="small">{recommendTitle ? `${recommendTitle} · ${recs.length}` : `⭐ Rekomendasi minggu ini · ${recs.length} belum masuk party`}</b>
               </div>
               {recs.map((r) => (
                 <div key={r.id} className="picker-rec-row">

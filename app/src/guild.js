@@ -24,6 +24,8 @@ const GUILDS = {
     discord: 'https://discord.gg/A53fbWUMNJ',
     // formula party Polarity Zone: officer + priest fix + priest rotasi + tank fix + rank damage Mirror World
     pzFormula: true,
+    // halaman report carry dungeon Calamity Zone (Cursed Mausoleum)
+    carryReport: true,
   },
 }
 

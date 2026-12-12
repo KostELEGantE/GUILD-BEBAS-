@@ -11,6 +11,7 @@ import Activity from './pages/Activity.jsx'
 import Admin from './pages/Admin.jsx'
 import Groups from './pages/Groups.jsx'
 import Schedule from './pages/Schedule.jsx'
+import Carry from './pages/Carry.jsx'
 import GUILD from './guild.js'
 const logo = GUILD.logo
 import LangSwitch from './components/LangSwitch.jsx'
@@ -61,6 +62,7 @@ function Shell() {
     // [kunci, label, ikon, label pendek untuk menu bawah di HP]
     ['events', 'Event & Party', '⚔', 'Event'],
     ['groups', 'Party Fix', '🤝', 'Party Fix'],
+    ...(GUILD.carryReport ? [['carry', 'Carry Dungeon', '🏺', 'Carry']] : []),
     ['me', 'Akun saya', '👤', 'Akun'],
     // item ke-5 = true: khusus moderator (diberi tanda MOD supaya jelas member biasa tidak melihatnya)
     ...(isAdmin ? [['activity', 'Aktivitas GL', '📈', 'Aktif GL', true]] : []),
@@ -80,6 +82,7 @@ function Shell() {
   else if (page === 'stats') content = isAdmin ? <Activity /> : <Events />
   else if (page === 'activity') content = isAdmin ? <Activity /> : <div className="card"><p className="muted">Halaman ini hanya untuk moderator.</p></div>
   else if (page === 'schedule') content = <Schedule />
+  else if (page === 'carry' && GUILD.carryReport) content = <Carry />
   else if (page === 'admin' && isAdmin) content = <Admin />
   else content = <Events />
 

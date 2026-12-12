@@ -34,6 +34,16 @@ const HEADER_MAP = {
 
 const NUMERIC = new Set(['level', 'gear_score', 'weekly', 'weekly_contribution', 'total_contribution'])
 
+/**
+ * Nama asli seperti di game. File export kadang menambah nama latin di belakang
+ * ("ブリエラ / MatchaLatteee", "黄永健 / Siomayyy"): ambil bagian aslinya saja.
+ */
+export function originalName(v) {
+  const s = String(v ?? '').trim()
+  const m = s.match(/^(.*?[^\x00-\x7F].*?)\s*\/\s*[\x20-\x7E]+$/)
+  return m && m[1].trim() ? m[1].trim() : s
+}
+
 /** Ubah baris mentah dari export game menjadi data member */
 export function toMemberRows(rawRows) {
   if (!rawRows.length) return { rows: [], unknownHeaders: [], hasName: false }
@@ -55,7 +65,7 @@ export function toMemberRows(rawRows) {
           const digits = v.replace(/[^0-9-]/g, '')
           v = digits === '' || digits === '-' ? '' : String(parseInt(digits, 10))
         }
-        o[key] = v
+        o[key] = key === 'name' ? originalName(v) : v
       }
       return o
     })
@@ -71,7 +81,7 @@ export function extractNames(rawRows) {
     headers.find((h) => HEADER_MAP[norm(h)] === 'name') ??
     headers.find((h) => !['id', 'no', 'rank', 'ranking'].includes(norm(h))) ??
     headers[0]
-  return rawRows.map((r) => String(r[nameHeader] ?? '').trim()).filter(Boolean)
+  return rawRows.map((r) => originalName(r[nameHeader])).filter(Boolean)
 }
 
 /** Simpan data sebagai file Excel */
