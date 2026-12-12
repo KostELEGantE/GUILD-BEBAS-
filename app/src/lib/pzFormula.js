@@ -172,6 +172,11 @@ export function computeFormula({ members, rules, ranking, history, week, slots, 
     picks.push({ member: m, reason, rank: rankOf.get(id) ?? null })
   }
   ;(rules.officers || []).forEach((id) => add(id, 'officer'))
+  // pemain non-officer yang dikunci manual oleh moderator ke party tertentu: pasti ikut
+  Object.keys(rules.officer_lock || {})
+    .map(Number)
+    .filter((id) => !(rules.officers || []).includes(id))
+    .forEach((id) => add(id, 'locked'))
   ;(rules.fixed_priests || []).forEach((id) => add(id, 'priest_fix'))
   ;(rules.fixed_tanks || []).forEach((id) => add(id, 'tank_fix'))
 

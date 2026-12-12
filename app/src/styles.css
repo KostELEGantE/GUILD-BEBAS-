@@ -1562,3 +1562,5 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .carry-page .carry-preview { max-width: 420px; max-height: 240px; }
 .carry-page .boss-btn { min-height: 140px; justify-content: flex-start; }
 .carry-week { align-items: center; flex-wrap: wrap; margin: 6px 0; font-size: 15px; }
+.pz-tag.pz-locked, .pz-chip.pz-locked, .pz-mini.pz-locked { border-color: rgba(120, 200, 255, .55); color: #9fd4ff; }
+.pz-lock-row.is-extra { background: rgba(120, 200, 255, .08); }

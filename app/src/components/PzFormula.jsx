@@ -9,6 +9,7 @@ import { fmtNum } from '../lib/util.js'
 
 export const REASON = {
   officer: ['👑 Officer', 'pz-officer'],
+  locked: ['🔒 Dikunci', 'pz-locked'],
   priest_fix: ['✚ Priest fix', 'pz-priest'],
   priest_rot: ['🔄 Priest rotasi', 'pz-rot'],
   tank_fix: ['🛡 Tank fix', 'pz-tank'],
@@ -265,8 +266,9 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
     else delete next[String(id)]
     saveLock(next)
   }
+  const extraLocked = Object.keys(lock).map(Number).filter((id) => !officerIds.includes(id))
   const lockFromBoard = () => {
-    const next = {}
+    const next = { ...lock }
     for (const id of officerIds) if (boardParty.get(id)) next[String(id)] = boardParty.get(id)
     saveLock(next, `${Object.keys(next).length} officer dikunci sesuai papan sekarang`)
   }
@@ -397,7 +399,7 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
 
   const apply = () => {
     if (draft) return toast('Simpan dulu ranking Mirror World yang baru dibaca', 'error')
-    const { rows } = arrangeParties(result.picks, { partyCount: ev.party_count, partySize: ev.party_size, sectionStarts: secs.map((s) => s.from), locks: Object.fromEntries(Object.entries(lock).filter(([id]) => officerIds.includes(Number(id)))) })
+    const { rows } = arrangeParties(result.picks, { partyCount: ev.party_count, partySize: ev.party_size, sectionStarts: secs.map((s) => s.from), locks: Object.fromEntries(Object.entries(lock).filter(([id]) => byId.get(Number(id))?.active)) })
     if (!confirm(`Susun ulang papan ${ev.title}?\n\n${rows.length} pemain akan ditaruh ke party sesuai formula. Susunan party yang sekarang diganti (yang daftar tanpa party tetap di "Belum dapat party").\nPriest rotasi minggu ${week} ikut dicatat${result.manual ? '' : ' (memakai rekomendasi karena belum dipilih)'}.`)) return
     run(async () => {
       await rpc('apply_pz_board', { p_event_id: ev.id, p_week: week, p_rows: rows, p_rotation: result.rotation })
@@ -524,11 +526,11 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
                 })}
                 {!officerCands.length && <span className="muted small">Tidak ada member dengan Position officer.</span>}
               </div>
-              {officerIds.length > 0 && (
+              {(officerIds.length > 0 || extraLocked.length > 0) && (
                 <div className="pz-locks">
                   <div className="row gap-sm pz-locks-head">
-                    <b className="small">🔒 Kunci party officer</b>
-                    <span className="muted small">{`${officerIds.filter((id) => lock[String(id)]).length}/${officerIds.length} dikunci`}</span>
+                    <b className="small">🔒 Kunci party</b>
+                    <span className="muted small">{`${officerIds.filter((id) => lock[String(id)]).length}/${officerIds.length} officer dikunci${extraLocked.length ? ` · ${extraLocked.length} pemain tambahan` : ''}`}</span>
                     <div className="grow" />
                     <button className="btn btn-ghost btn-sm" disabled={busy || !officerIds.some((id) => boardParty.get(id))} onClick={lockFromBoard}>
                       Kunci sesuai papan sekarang
@@ -551,7 +553,34 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
                       </div>
                     )
                   })}
-                  <div className="muted small">Officer yang dikunci selalu ditaruh di party itu (slot paling atas) saat "Susun otomatis", tidak ikut berpindah.</div>
+                  {extraLocked.map((id) => {
+                    const m = byId.get(id)
+                    const v = lock[String(id)] || ''
+                    return (
+                      <div key={id} className="pz-lock-row is-locked is-extra" title="Bukan officer, dikunci manual oleh moderator: pasti ikut & ditaruh di party ini">
+                        <span className="pz-lock-ic">🔒</span>
+                        {m && <JobIcon m={m} size={16} />}
+                        <span className="notranslate grow">
+                          {m?.name ?? `#${id}`} <span className="pz-mini pz-locked">tambahan</span>
+                        </span>
+                        <select className="select-sm" value={v} disabled={busy} onChange={(e) => setLock(id, e.target.value)}>
+                          <option value="">Hapus kunci</option>
+                          {partyOptions.map((o) => (
+                            <option key={o.no} value={o.no}>{`${o.name}`}</option>
+                          ))}
+                        </select>
+                        <button className="chip-x" title="Hapus dari daftar kunci" disabled={busy} onClick={() => setLock(id, '')}>
+                          ×
+                        </button>
+                      </div>
+                    )
+                  })}
+                  <div className="row gap-sm">
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setPick({ key: 'lock_extra' })} title="Kunci pemain yang bukan officer ke party tertentu">
+                      + Kunci pemain lain (bukan officer)
+                    </button>
+                  </div>
+                  <div className="muted small">Pemain yang dikunci selalu ditaruh di party itu (slot paling atas) saat "Susun otomatis", tidak ikut berpindah. Pemain tambahan (bukan officer) pasti ikut dan memakai 1 slot.</div>
                 </div>
               )}
               <div className="muted small">
@@ -853,13 +882,18 @@ export default function PzFormula({ ev, secs, onApplied, onResult, partyOptions 
       )}
       {pick && (
         <MemberPicker
-          title={{ officers: 'Pilih officer', fixed_priests: 'Pilih priest fix (High Priest)', fixed_tanks: 'Pilih tank fix (Knight / Paladin)' }[pick.key]}
+          title={{ officers: 'Pilih officer', fixed_priests: 'Pilih priest fix (High Priest)', fixed_tanks: 'Pilih tank fix (Knight / Paladin)', lock_extra: 'Kunci pemain (bukan officer)' }[pick.key]}
           onlyIf={pick.filter}
-          excludeIds={new Set([...(rules.officers || []), ...(rules.fixed_priests || []), ...(rules.fixed_tanks || [])])}
+          excludeIds={new Set([...(rules.officers || []), ...(rules.fixed_priests || []), ...(rules.fixed_tanks || []), ...Object.keys(lock).map(Number)])}
           onClose={() => setPick(null)}
           onPick={(id) => {
             const key = pick.key
             setPick(null)
+            if (key === 'lock_extra') {
+              // kunci ke party di papan sekarang kalau sudah ada, kalau tidak ke party pertama (bisa diganti)
+              saveLock({ ...lock, [String(id)]: boardParty.get(id) || partyOptions[0]?.no || 1 }, 'Pemain dikunci, pilih party-nya')
+              return
+            }
             saveRules({ ...rules, [key]: [...(rules[key] || []), id] })
           }}
         />
