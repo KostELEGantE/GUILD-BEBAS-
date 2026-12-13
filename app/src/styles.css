@@ -1601,3 +1601,4 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .shot-capture .party-name, .shot-capture .party-name-input, .shot-capture .leader-line { white-space: nowrap; overflow: visible; }
 .shot-capture .group-handle { white-space: nowrap; }
 .party-cp span, .party-cp b { white-space: nowrap; }
+.shot-mode .group-handle { display: none !important; }
