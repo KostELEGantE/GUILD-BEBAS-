@@ -1591,3 +1591,13 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .shot-mode .slot-dmg-rank, .shot-mode .officer-crown { display: none !important; }
 .shot-mode .slot.slot-officer, .shot-mode .slot.slot-pzlock { border-color: var(--line) !important; background: var(--panel-2) !important; box-shadow: none !important; }
 .shot-mode .slot.slot-officer .slot-name, .shot-mode .slot.slot-pzlock .slot-name { color: inherit; }
+/* foto: ukuran & tata letak seragam, semua IGN terbaca penuh */
+.shot-capture { max-width: none !important; box-sizing: border-box; }
+.shot-capture .party-grid { grid-template-columns: repeat(var(--shot-cols, 5), minmax(0, 1fr)) !important; gap: 10px !important; }
+.shot-capture .slot { min-height: 52px; }
+.shot-capture .slot-name { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: break-word; line-height: 1.2; font-size: 14px; }
+.shot-capture .slot-sub, .shot-capture .slot-sub * { white-space: nowrap; }
+.shot-capture .slot-fixname { white-space: normal; overflow: visible; }
+.shot-capture .party-name, .shot-capture .party-name-input, .shot-capture .leader-line { white-space: nowrap; overflow: visible; }
+.shot-capture .group-handle { white-space: nowrap; }
+.party-cp span, .party-cp b { white-space: nowrap; }

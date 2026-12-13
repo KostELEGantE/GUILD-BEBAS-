@@ -35,6 +35,10 @@ export default function EventDetail({ id, initialTab }) {
   const photoSection = async (el, name) => {
     if (!el) return
     setShooting(name)
+    // ukuran foto selalu sama, tidak tergantung lebar layar / zoom pengguna: 1 kolom per party (maks 6), lebar tetap
+    const cols = Math.max(1, Math.min(6, el.querySelectorAll('.party-grid > *').length || 5))
+    el.style.setProperty('--shot-cols', cols)
+    el.style.width = `${cols * 250 + 40}px`
     el.classList.add('shot-mode', 'shot-capture')
     const bg = getComputedStyle(document.body).backgroundColor || '#15171d'
     // gambar dibuat sambil langsung diserahkan ke clipboard (harus di klik yang sama supaya browser mengizinkan)
@@ -80,6 +84,8 @@ export default function EventDetail({ id, initialTab }) {
       toast(`Gagal mengambil foto: ${e.message || e}`, 'error')
     } finally {
       el.classList.remove('shot-mode', 'shot-capture')
+      el.style.width = ''
+      el.style.removeProperty('--shot-cols')
       setShooting(null)
     }
   }
