@@ -40,6 +40,14 @@ export default function EventDetail({ id, initialTab }) {
     el.style.setProperty('--shot-cols', cols)
     el.style.width = `${cols * 250 + 40}px`
     el.classList.add('shot-mode', 'shot-capture')
+    // judul di foto: nama event (mis. Polarity Zone) + bagian + tanggal
+    const head = document.createElement('div')
+    head.className = 'shot-title'
+    const when = ev.starts_at ? new Date(ev.starts_at).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }) : ''
+    head.innerHTML = `<b></b><span></span>`
+    head.querySelector('b').textContent = ev.title || 'Party'
+    head.querySelector('span').textContent = [name, ev.is_permanent ? '' : when].filter(Boolean).join(' · ')
+    el.prepend(head)
     const bg = getComputedStyle(document.body).backgroundColor || '#15171d'
     // gambar dibuat sambil langsung diserahkan ke clipboard (harus di klik yang sama supaya browser mengizinkan)
     const blobP = import('html-to-image')
@@ -84,6 +92,7 @@ export default function EventDetail({ id, initialTab }) {
       toast(`Gagal mengambil foto: ${e.message || e}`, 'error')
     } finally {
       el.classList.remove('shot-mode', 'shot-capture')
+      el.querySelector(':scope > .shot-title')?.remove()
       el.style.width = ''
       el.style.removeProperty('--shot-cols')
       setShooting(null)
