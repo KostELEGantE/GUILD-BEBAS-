@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp, useAction } from '../context.jsx'
 import { supabase, qAll, rpc } from '../lib/supabase.js'
 import JobIcon from '../components/JobIcon.jsx'
@@ -6,34 +6,53 @@ import MemberPicker from '../components/MemberPicker.jsx'
 import { loadTesseract } from '../components/ScreenshotFill.jsx'
 import { matchMember, weekOf, shiftWeek } from '../lib/pzFormula.js'
 import { debounce, fmtNum } from '../lib/util.js'
+import { shareShot } from '../lib/shot.js'
 import bossAwakening from '../assets/boss_awakening.webp'
 import bossTomb from '../assets/boss_tomb_king.webp'
 import bossBlood from '../assets/boss_blood_knight.webp'
 import bossAbyssal from '../assets/boss_abyssal.webp'
 import bossHound from '../assets/boss_hound.webp'
-import affix_blind from '../assets/affix_blind.webp'
-import affix_boss_dmg_up from '../assets/affix_boss_dmg_up.webp'
-import affix_critical_wound from '../assets/affix_critical_wound.webp'
-import affix_frost from '../assets/affix_frost.webp'
-import affix_boss_res from '../assets/affix_boss_res.webp'
-import affix_burn from '../assets/affix_burn.webp'
-import affix_orb from '../assets/affix_orb.webp'
-import affix_damage_spread from '../assets/affix_damage_spread.webp'
-import affix_ranged_compress from '../assets/affix_ranged_compress.webp'
-import affix_melee_compress from '../assets/affix_melee_compress.webp'
-import affix_boss_dmg_down from '../assets/affix_boss_dmg_down.webp'
-import affix_suppress from '../assets/affix_suppress.webp'
-import affix_thunderfall from '../assets/affix_thunderfall.webp'
-import affix_thorn_zone from '../assets/affix_thorn_zone.webp'
-import affix_chain_lightning from '../assets/affix_chain_lightning.webp'
+// ikon afiks dari roworlddb (icon_skill_cizhui_XX)
+import cz04 from '../assets/affix_cz_04.webp'
+import cz05 from '../assets/affix_cz_05.webp'
+import cz06 from '../assets/affix_cz_06.webp'
+import cz07 from '../assets/affix_cz_07.webp'
+import cz08 from '../assets/affix_cz_08.webp'
+import cz09 from '../assets/affix_cz_09.webp'
+import cz10 from '../assets/affix_cz_10.webp'
+import cz11 from '../assets/affix_cz_11.webp'
+import cz12 from '../assets/affix_cz_12.webp'
+import cz13 from '../assets/affix_cz_13.webp'
+import cz14 from '../assets/affix_cz_14.webp'
+import cz15 from '../assets/affix_cz_15.webp'
+import cz16 from '../assets/affix_cz_16.webp'
+import cz17 from '../assets/affix_cz_17.webp'
+import cz18 from '../assets/affix_cz_18.webp'
+import cz19 from '../assets/affix_cz_19.webp'
+import cz20 from '../assets/affix_cz_20.webp'
+import cz21 from '../assets/affix_cz_21.webp'
+import cz22 from '../assets/affix_cz_22.webp'
+import cz23 from '../assets/affix_cz_23.webp'
+import cz24 from '../assets/affix_cz_24.webp'
+import cz26 from '../assets/affix_cz_26.webp'
+import cz27 from '../assets/affix_cz_27.webp'
+const AFFIX_ICONS = { '04': cz04, '05': cz05, '06': cz06, '07': cz07, '08': cz08, '09': cz09, '10': cz10, '11': cz11, '12': cz12, '13': cz13, '14': cz14, '15': cz15, '16': cz16, '17': cz17, '18': cz18, '19': cz19, '20': cz20, '21': cz21, '22': cz22, '23': cz23, '24': cz24, '26': cz26, '27': cz27 }
+const ic = (n) => AFFIX_ICONS[n]
 
-// Calamity Zone · Cursed Mausoleum: 5 dungeon, 5 tingkat
+// Calamity Zone: tiap musim punya dungeon baru + affix tambahan. [key, nama, gambar boss, musim]
+// Musim berikutnya belum diisi (belum pasti boss mana yang rilis di SEA): tambahkan dungeon (musim 2),
+// affix-nya di AFFIX_POOLS[2], lalu izinkan key dungeon baru di DB (lihat supabase/046).
+export const SEASONS = [
+  [1, 'Season 1 · Cursed Mausoleum'],
+  [2, 'Season berikutnya'],
+]
+export const CUR_SEASON = 1 // musim yang sedang berjalan di SEA
 export const DUNGEONS = [
-  ['awakening', 'Awakening of the Pharaoh', bossAwakening],
-  ['tomb_king', "Tomb King's Slumber", bossTomb],
-  ['blood_knight', "Blood Knight's", bossBlood],
-  ['abyssal', 'Abyssal Dominion', bossAbyssal],
-  ['hound', 'Hound of Hades', bossHound],
+  ['awakening', 'Awakening of the Pharaoh', bossAwakening, 1],
+  ['tomb_king', "Tomb King's Slumber", bossTomb, 1],
+  ['blood_knight', "Blood Knight's", bossBlood, 1],
+  ['abyssal', 'Abyssal Dominion', bossAbyssal, 1],
+  ['hound', 'Hound of Hades', bossHound, 1],
 ]
 export const DIFFS = [
   [1, 'Common', 'diff-common'],
@@ -51,28 +70,129 @@ const DUNGEON_WORDS = [
   ['hound', /hound|hades/i],
 ]
 const dungeonFromText = (t) => DUNGEON_WORDS.find(([, re]) => re.test(t))?.[0] ?? null
-// affix pilihan (Nightmare ke atas), skor sesuai game
-export const AFFIXES = [
-  ['boss_dmg_down', 'Pengurangan DMG Boss', 30, 'DMG yang diterima Boss berkurang', affix_boss_dmg_down],
-  ['boss_dmg_up', 'Bonus DMG Boss', 30, 'DMG Boss bertambah', affix_boss_dmg_up],
-  ['boss_res', 'RES Boss', 30, 'RES CRIT Boss naik, CRIT DMG yang diterima berkurang', affix_boss_res],
-  ['damage_spread', 'Damage Spread', 30, 'Serangan dasar Boss menambahkan All DMG', affix_damage_spread],
-  ['thorn_zone', 'Thorn Zone', 60, 'Menyerang boss memberi Vulnerability: DMG diterima +5%, maks 10 stack', affix_thorn_zone],
-  ['burn', 'Burn', 30, 'Tiap 20 dtk kobaran api di pemain acak, DMG ke rekan dalam radius 6 m selama 5 dtk', affix_burn],
-  ['thunderfall', 'Thunderfall', 30, 'Tiap 15 dtk Boss melepaskan Thunderfall: Damage + Stun', affix_thunderfall],
-  ['critical_wound', 'Critical Wound', 30, 'HP di bawah 90%: menerima DMG 5% Max HP per detik', affix_critical_wound],
-  ['suppress', 'Suppress', 30, 'Setiap menerima DMG, Heal diterima -2%, maks 50 stack', affix_suppress],
-  ['ranged_compress', 'Ranged Compress', 30, 'DMG ke Boss dari jarak jauh berkurang, maks 30%', affix_ranged_compress],
-  ['melee_compress', 'Melee Compress', 30, 'DMG ke Boss dari jarak dekat berkurang, maks 30%', affix_melee_compress],
-  ['orb', 'Orb', 30, 'Tiap 90 dtk Boss memanggil Orb; meledak setelah beberapa saat dan memberi DMG ke seluruh area', affix_orb],
-  ['frost', 'Frost', 30, 'Tiap 15 dtk Frost: Slow di area, setelah 3 dtk DMG + Freeze', affix_frost],
-  ['blind', 'Blind', 30, 'Tiap 15 dtk Dark Orb: menyentuhnya memberi DMG + Blind', affix_blind],
-  ['chain_lightning', 'Affix petir berantai', 30, 'Keterangan belum diketahui (nama & efek dari game belum ada)', affix_chain_lightning],
+// Afiks Calamity Zone S1 (sumber: roworlddb.com). [key, nama, poin, keterangan, ikon]
+const A = (k, n, pts, d, icon) => [k, n, pts, d, ic(icon)]
+const BOSS_TIER = (t, pts) => [
+  A(`boss_dmg_down${t}`, `Pengurangan DMG Boss ${'I'.repeat(t)}`, pts, `DMG yang diterima Boss -${pts}%`, '04'),
+  A(`boss_dmg_up${t}`, `Bonus DMG Boss ${'I'.repeat(t)}`, pts, `DMG Boss +${pts}%`, '05'),
+  A(`boss_res${t}`, `RES Boss ${'I'.repeat(t)}`, pts, `RES CRIT Boss +${pts}%, CRIT DMG yang diterima -${pts}%`, '06'),
 ]
-// skor afiks yang terlihat di game per tingkat (Nightmare: 150). Tingkat lain belum diketahui.
-const AFFIX_TARGET = { 3: 150 }
-// pemilih affix belum dinyalakan (menunggu konfirmasi nama ikon dari user)
-const SHOW_AFFIX = false
+const AF = {
+  damage_spread: A('damage_spread', 'Damage Spread', 30, 'Serangan Dasar Boss menambahkan All DMG', '07'),
+  thorn_zone: A('thorn_zone', 'Thorn Zone', 60, 'Menyerang boss memberikan Vulnerability. DMG diterima +5%, maksimal 10 Stack', '08'),
+  ranged_compress: A('ranged_compress', 'Ranged Compress', 30, 'DMG yang diterima Boss dari jarak jauh berkurang, maksimal 30%', '09'),
+  melee_compress: A('melee_compress', 'Melee Compress', 30, 'DMG yang diterima Boss dari jarak dekat berkurang, maksimal 30%', '10'),
+  frost_domain: A('frost_domain', 'Frost Domain', 30, 'Menyerang Boss terkena efek Freeze, ASPD -5%, maksimal 6 Lt.', '11'),
+  flame_domain: A('flame_domain', 'Flame Domain', 30, 'Tiap 20 dtk kobaran api mengelilingi Boss, DMG ke musuh dalam 6 m selama 5 dtk', '12'),
+  burn: A('burn', 'Burn', 30, 'Tiap 20 dtk kobaran api mengelilingi pemain acak, DMG ke rekan dalam radius 6 m selama 5 dtk', '13'),
+  thunderfall: A('thunderfall', 'Thunderfall', 30, 'Tiap 15 dtk Boss melepaskan Thunderfall: Damage + Stun', '14'),
+  orb: A('orb', 'Orb', 30, 'Tiap 90 dtk Boss memanggil Orb yang bisa diserang; meledak setelah beberapa saat, DMG ke seluruh area', '15'),
+  frost: A('frost', 'Frost', 30, 'Tiap 15 dtk Frost: Slow di area, setelah 3 dtk DMG + Freeze', '16'),
+  blind: A('blind', 'Blind', 30, 'Tiap 15 dtk Dark Orb; menyentuhnya memberi DMG + Blind', '17'),
+  thunder_lock: A('thunder_lock', 'Thunder Lock', 30, 'Tiap 30 dtk rantai petir; lepas dengan saling menjauh', '18'),
+  bash: A('bash', 'Bash', 30, 'Tiap 20 dtk Boss menyerang pemain aggro tertinggi, DMG 90% Max HP (bisa dibagi)', '19'),
+  tremor: A('tremor', 'Tremor', 30, 'Tiap 15 dtk gelombang kejut, DMG ke anggota regu di area', '20'),
+  critical_wound: A('critical_wound', 'Critical Wound', 30, 'HP di bawah 90%: menerima DMG 5% Max HP per detik', '21'),
+  suppress: A('suppress', 'Suppress', 30, 'Setiap menerima DMG, Heal diterima -2%, maksimal 50 Stack', '22'),
+  heal_block: A('heal_block', 'Heal Block', 30, 'Tiap 30 dtk Efek Heal -90% selama 5 dtk', '23'),
+  silence: A('silence', 'Silence', 30, 'Tiap 30 dtk terkena Silence selama 3 dtk', '24'),
+  summon_monster: A('summon_monster', 'Summon Monster', 60, 'Tiap 60 dtk Boss Summon 10 monster; tiap monster memberi Boss 5% Pengurangan DMG', '26'),
+  summon_elite: A('summon_elite', 'Summon Elite', 60, 'Tiap 60 dtk Boss Summon 2 Elite; tiap Elite memberi Boss 25% Bonus ATK', '27'),
+}
+const pick = (...ks) => ks.map((k) => AF[k])
+const B3 = BOSS_TIER(3, 30).map((a) => [a[0].replace(/3$/, ''), ...a.slice(1)]) // key lama tanpa angka
+// pool afiks per tingkat (1 Common · 2 Hard · 3-5 Nightmare/Hell/Endless)
+const POOL_HIGH = [...B3, ...pick('damage_spread', 'thorn_zone', 'burn', 'thunderfall', 'critical_wound', 'suppress',
+  'ranged_compress', 'melee_compress', 'orb', 'frost', 'blind', 'heal_block', 'silence', 'frost_domain', 'flame_domain',
+  'thunder_lock', 'bash', 'tremor', 'summon_monster', 'summon_elite')]
+const POOL_S1 = {
+  1: [...BOSS_TIER(1, 10), ...BOSS_TIER(2, 20), ...pick('damage_spread', 'frost', 'burn', 'thunderfall', 'critical_wound', 'suppress')],
+  2: [...B3, ...pick('damage_spread', 'thorn_zone', 'burn', 'thunderfall', 'critical_wound', 'suppress', 'ranged_compress',
+    'melee_compress', 'orb', 'frost', 'blind', 'heal_block', 'silence', 'frost_domain', 'flame_domain')],
+  3: POOL_HIGH, 4: POOL_HIGH, 5: POOL_HIGH,
+}
+// pool afiks per musim per tingkat (1 Common · 2 Hard · 3-5 Nightmare/Hell/Endless); season berikutnya belum diisi
+export const AFFIX_POOLS = { 1: POOL_S1, 2: {} }
+// semua afiks untuk lookup riwayat (+ alias key lama)
+export const AFFIXES = [...new Map([...POOL_S1[1], ...POOL_HIGH].map((a) => [a[0], a])).values()]
+AFFIXES.push(['chain_lightning', ...AF.thunder_lock.slice(1)])
+// skor afiks minimal per tingkat di game (Endless tanpa batas)
+const AFFIX_TARGET = { 1: 30, 2: 90, 3: 150, 4: 210 }
+const affOf = (k) => AFFIXES.find((x) => x[0] === k)
+const scoreOf = (keys) => keys.reduce((a, k) => a + (affOf(k)?.[2] || 0), 0)
+const scoreLabel = (score, diff) => `Affix Score: ${score}${AFFIX_TARGET[diff] ? `/${AFFIX_TARGET[diff]}` : ''}`
+
+/** Pemilih affix (ikon saja; nama + keterangan muncul saat diklik / fokus) */
+function AffixGrid({ season = CUR_SEASON, diff, value, onChange }) {
+  const [info, setInfo] = useState(null)
+  const score = scoreOf(value)
+  const t = AFFIX_TARGET[diff]
+  return (
+    <div className="carry-pick">
+      <span className="small muted">
+        {'Pilih affix · '}
+        <b className={t && score >= t ? 'text-green' : ''} title={t ? `Skor afiks minimal ${diffOf(diff)[1]} di game: ${t}` : 'Endless: tanpa batas skor'}>
+          {scoreLabel(score, diff)}
+        </b>
+      </span>
+      <div className="affix-grid">
+        {(AFFIX_POOLS[season]?.[diff] || []).map(([k, label, pts, , icon]) => {
+          const on = value.includes(k)
+          return (
+            <button
+              key={k}
+              className={`affix-ic ${on ? 'is-on' : ''} ${info === k ? 'is-focus' : ''}`}
+              aria-label={label}
+              title={label}
+              onFocus={() => setInfo(k)}
+              onClick={() => {
+                setInfo(k)
+                onChange(on ? value.filter((x) => x !== k) : [...value, k])
+              }}
+            >
+              <img src={icon} alt="" />
+              <span className="affix-pts">{pts}</span>
+              {on && <span className="affix-check">✓</span>}
+            </button>
+          )
+        })}
+      </div>
+      {info && affOf(info) && (
+        <div className="affix-info">
+          <img src={affOf(info)[4]} alt="" />
+          <div>
+            <b>{affOf(info)[1]}</b> <span className="affix-pts">{affOf(info)[2]}</span>
+            <div className="small">{affOf(info)[3]}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Daftar affix rekomendasi (ikon + nama + poin), dipakai juga untuk foto */
+function AffixChips({ keys, score, diff, note }) {
+  return (
+    <div className="affix-rec">
+      <div className="affix-chips">
+        {keys.map((k) => {
+          const a = affOf(k)
+          return a ? (
+            <span key={k} className="affix-chip" title={a[3]}>
+              <img src={a[4]} alt="" />
+              <span>{a[1]}</span>
+              <span className="affix-pts sm">{a[2]}</span>
+            </span>
+          ) : null
+        })}
+      </div>
+      <div className="small">
+        <b>{scoreLabel(score ?? scoreOf(keys), diff)}</b>
+        {note ? <span className="muted">{` · ${note}`}</span> : null}
+      </div>
+    </div>
+  )
+}
 const dName = (k) => DUNGEONS.find((d) => d[0] === k)?.[1] ?? k
 const diffOf = (n) => DIFFS.find((d) => d[0] === n) || [n, `Lv ${n}`, '']
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
@@ -292,14 +412,17 @@ export default function Carry() {
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members])
   const [reports, setReports] = useState([])
   const [clears, setClears] = useState([])
+  const [recs, setRecs] = useState([]) // rekomendasi affix guild per minggu
 
   const load = useCallback(async () => {
-    const [r, c] = await Promise.all([
+    const [r, c, rc] = await Promise.all([
       qAll(() => supabase.from('carry_reports').select('*').order('id')).catch(() => []),
       qAll(() => supabase.from('carry_clears').select('*').order('report_id').order('member_id')).catch(() => []),
+      qAll(() => supabase.from('carry_affix_recs').select('*').order('dungeon').order('difficulty')).catch(() => []),
     ])
     setReports(r)
     setClears(c)
+    setRecs(rc)
   }, [])
   useEffect(() => {
     load()
@@ -308,12 +431,18 @@ export default function Carry() {
       .channel('carry-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'carry_reports' }, re)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'carry_clears' }, re)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'carry_affix_recs' }, re)
       .subscribe()
     return () => {
       re.cancel()
       supabase.removeChannel(ch)
     }
   }, [load])
+
+  // ---- musim (season berikutnya belum diisi) ----
+  const [season, setSeason] = useState(CUR_SEASON)
+  const sd = useMemo(() => DUNGEONS.filter((d) => d[3] === season), [season])
+  const seasonInfo = SEASONS.find((x) => x[0] === season)
 
   // ---- form report baru ----
   const [dungeon, setDungeon] = useState('awakening')
@@ -330,9 +459,6 @@ export default function Carry() {
   const [drop, setDrop] = useState(false)
   const [addName, setAddName] = useState('')
   const [note, setNote] = useState('')
-  const [affixes, setAffixes] = useState([])
-  const [affixInfo, setAffixInfo] = useState(null) // affix yang sedang dilihat keterangannya
-  const affixScore = affixes.reduce((a, k) => a + (AFFIXES.find((x) => x[0] === k)?.[2] || 0), 0)
 
   // carry biasanya di tingkat paling sulit yang bisa dilakukan carrier:
   // tingkat otomatis = tertinggi yang pernah di-report carrier ini (dungeon ini dulu, lalu dungeon mana pun)
@@ -412,8 +538,6 @@ export default function Carry() {
         p_member_ids: picked.map((x) => x.id),
         p_cleared_on: date,
         p_note: note,
-        p_affixes: SHOW_AFFIX && diff >= 3 ? affixes : [],
-        p_affix_score: SHOW_AFFIX && diff >= 3 && affixes.length ? affixScore : null,
       })
       setPicked([])
       setAffixes([])
@@ -439,6 +563,34 @@ export default function Carry() {
   const fmtD = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
   const isThisWeek = week === resetWeek(new Date())
 
+  // ---- rekomendasi affix guild: satu set per dungeon + tingkat, ditimpa saat affix game berganti ----
+  const recOf = (dk, dv) => recs.find((r) => r.dungeon === dk && r.difficulty === dv)
+  const curRec = recOf(dungeon, diff)
+  // dibuat sebelum reset Senin 05:00 minggu ini = mungkin sudah tidak sesuai rotasi affix game
+  const isOld = (r) => r && resetWeek(r.updated_at) !== resetWeek(new Date())
+  const [recD, setRecD] = useState('awakening')
+  const [recDiff, setRecDiff] = useState(3)
+  const [recSel, setRecSel] = useState([])
+  const [recNote, setRecNote] = useState('')
+  const recLoaded = recOf(recD, recDiff)
+  // saat ganti dungeon/tingkat: isi editor dengan rekomendasi yang sudah ada
+  useEffect(() => {
+    setRecSel(recLoaded?.affixes || [])
+    setRecNote(recLoaded?.note || '')
+  }, [recD, recDiff, recLoaded?.updated_at])
+  useEffect(() => {
+    if (sd.length && !sd.some((d) => d[0] === dungeon)) setDungeon(sd[0][0])
+    if (sd.length && !sd.some((d) => d[0] === recD)) setRecD(sd[0][0])
+    setNeed('')
+  }, [season])
+  const saveRec = (keys) =>
+    run(async () => {
+      await rpc('set_carry_affix_rec', { p_dungeon: recD, p_difficulty: recDiff, p_affixes: keys, p_affix_score: keys.length ? scoreOf(keys) : null, p_note: recNote })
+      await load()
+    }, keys.length ? `Rekomendasi ${dName(recD)} · ${diffOf(recDiff)[1]} disimpan` : 'Rekomendasi dihapus')
+  const boardRef = useRef(null)
+  const [shooting, setShooting] = useState(false)
+
   // ---- rekap: tingkat tertinggi per member per dungeon (minggu terpilih) ----
   const best = useMemo(() => {
     const rep = new Map(wkReports.map((r) => [r.id, r]))
@@ -463,9 +615,9 @@ export default function Carry() {
       const [dk, dv] = need.split('|')
       list = list.filter((m) => (best.get(`${m.id}|${dk}`)?.diff || 0) < Number(dv))
     }
-    const score = (m) => DUNGEONS.reduce((a, [k]) => a + (best.get(`${m.id}|${k}`)?.diff || 0), 0)
+    const score = (m) => sd.reduce((a, [k]) => a + (best.get(`${m.id}|${k}`)?.diff || 0), 0)
     return list.sort((a, b) => score(b) - score(a) || (b.gear_score || 0) - (a.gear_score || 0))
-  }, [active, q, need, best])
+  }, [active, q, need, best, sd])
 
   const carryCount = useMemo(() => {
     const n = new Map()
@@ -481,18 +633,34 @@ export default function Carry() {
 
   return (
     <div className="carry-page">
+      <div className="row gap-sm carry-season">
+        {SEASONS.map(([n, label]) => (
+          <button key={n} className={`btn btn-sm ${season === n ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSeason(n)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {sd.length === 0 ? (
+        <div className="card">
+          <h2>{`🏺 ${seasonInfo[1]}`}</h2>
+          <p className="muted">Belum ada data. Dungeon & affix season ini akan diisi saat sudah rilis di server SEA.</p>
+        </div>
+      ) : (
+      <>
       <div className="card">
-        <h2>🏺 Report Carry · Cursed Mausoleum</h2>
+        <h2>{`🏺 Report Carry · ${seasonInfo[1].split('· ')[1] || seasonInfo[1]}`}</h2>
         <p className="muted small">
           Kirim screenshot party setelah clear dungeon. Nama member dibaca otomatis, cek, lalu simpan. Rekap di bawah menunjukkan tingkat tertinggi yang sudah
           di-clear tiap member di tiap dungeon.
         </p>
 
         <div className="carry-form">
+          <div className="carry-top">
+          <div className="carry-left">
           <div className="carry-pick">
             <span className="small muted">Dungeon</span>
             <div className="pz-chips">
-              {DUNGEONS.map(([k, label, ic]) => (
+              {sd.map(([k, label, ic]) => (
                 <button key={k} className={`boss-btn ${dungeon === k ? 'is-on' : ''}`} onClick={() => setDungeon(k)} title={label}>
                   <img src={ic} alt="" />
                   <span>{label}</span>
@@ -515,49 +683,30 @@ export default function Carry() {
               ))}
             </div>
           </div>
-          {SHOW_AFFIX && diff >= 3 && (
+          </div>
+          <div className="carry-right">
             <div className="carry-pick">
               <span className="small muted">
-                {'Affix pilihan · '}
-                <b title={AFFIX_TARGET[diff] ? `Skor afiks ${diffOf(diff)[1]} di game: ${AFFIX_TARGET[diff]}` : 'Total skor afiks yang dipilih'}>
-                  {`Affix Score: ${affixScore}${AFFIX_TARGET[diff] ? `/${AFFIX_TARGET[diff]}` : ''}`}
-                </b>
+                {`⭐ Rekomendasi affix guild · ${dName(dungeon)} ${diffOf(diff)[1]}`}
               </span>
-              <div className="affix-grid">
-                {AFFIXES.map(([k, label, pts, , icon]) => {
-                  const on = affixes.includes(k)
-                  return (
-                    <button
-                      key={k}
-                      className={`affix-ic ${on ? 'is-on' : ''} ${affixInfo === k ? 'is-focus' : ''}`}
-                      aria-label={label}
-                      onFocus={() => setAffixInfo(k)}
-                      onClick={() => {
-                        setAffixInfo(k)
-                        setAffixes(on ? affixes.filter((x) => x !== k) : [...affixes, k])
-                      }}
-                    >
-                      <img src={icon} alt="" />
-                      <span className="affix-pts">{pts}</span>
-                      {on && <span className="affix-check">✓</span>}
+              {curRec ? (
+                <>
+                  <AffixChips keys={curRec.affixes} score={curRec.affix_score} diff={diff} note={curRec.note} />
+                  {isOld(curRec) && <div className="small text-yellow">⚠ Dibuat sebelum reset Senin ini, affix game mungkin sudah berganti.</div>}
+                </>
+              ) : (
+                <div className="affix-empty muted small">
+                  {'Belum ada rekomendasi guild untuk dungeon & tingkat ini. '}
+                  {isAdmin && (
+                    <button className="btn btn-ghost btn-sm" onClick={() => { setRecD(dungeon); setRecDiff(diff); setTab('rec') }}>
+                      ⭐ Buat rekomendasi
                     </button>
-                  )
-                })}
-              </div>
-              {affixInfo && (() => {
-                const a = AFFIXES.find((x) => x[0] === affixInfo)
-                return a ? (
-                  <div className="affix-info">
-                    <img src={a[4]} alt="" />
-                    <div>
-                      <b>{a[1]}</b> <span className="affix-pts">{a[2]}</span>
-                      <div className="small">{a[3]}</div>
-                    </div>
-                  </div>
-                ) : null
-              })()}
+                  )}
+                </div>
+              )}
             </div>
-          )}
+          </div>
+          </div>
           <div className="row gap-sm carry-meta">
             <label className="small">
               Carry oleh{' '}
@@ -761,6 +910,7 @@ export default function Carry() {
           onClose={() => setPickOpen(false)}
         />
       )}
+      {tab !== 'rec' && (
       <div className="row gap-sm carry-week">
         <button className="btn btn-ghost btn-sm" onClick={() => setWeek(shiftWeek(week, -1))} title="Minggu sebelumnya">
           ◀
@@ -778,6 +928,7 @@ export default function Carry() {
           🔄 Reset setiap Senin 05:00 WIB
         </span>
       </div>
+      )}
       <div className="tabs">
         <button className={tab === 'rekap' ? 'active' : ''} onClick={() => setTab('rekap')}>
           Rekap clear
@@ -785,15 +936,100 @@ export default function Carry() {
         <button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}>
           {`Riwayat report · ${wkReports.length}`}
         </button>
+        <button className={tab === 'rec' ? 'active' : ''} onClick={() => setTab('rec')}>
+          {`⭐ Rekomendasi affix · ${recs.length}`}
+        </button>
       </div>
 
-      {tab === 'rekap' ? (
+      {tab === 'rec' ? (
+        <div className="card">
+          <div className="row gap-sm">
+            <h3 className="grow">⭐ Rekomendasi affix guild</h3>
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={!recs.length || shooting}
+              onClick={async () => {
+                setShooting(true)
+                await shareShot(boardRef.current, {
+                  width: 900,
+                  title: 'Rekomendasi Affix · Calamity Zone',
+                  subtitle: `${seasonInfo[1]} · ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })}`,
+                  fname: 'Rekomendasi Affix.png',
+                  toast,
+                })
+                setShooting(false)
+              }}
+            >
+              {shooting ? 'Memfoto…' : '📸 Foto untuk share'}
+            </button>
+          </div>
+          <p className="muted small">
+            {`Satu set affix per dungeon & tingkat (${seasonInfo[1]}). Affix di game berganti tiap Senin 05:00 WIB, jadi cukup ditimpa saat berganti. `}
+            {isAdmin ? 'Pilih dungeon & tingkat di bawah, centang affix, lalu Simpan.' : 'Diatur oleh moderator.'}
+          </p>
+          {isAdmin && (
+            <div className="rec-editor">
+              <div className="pz-chips">
+                {sd.map(([k, label, ic]) => (
+                  <button key={k} className={`boss-btn sm ${recD === k ? 'is-on' : ''}`} onClick={() => setRecD(k)} title={label}>
+                    <img src={ic} alt="" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="pz-chips">
+                {DIFFS.map(([n, label, cls]) => (
+                  <button key={n} className={`diff-badge ${cls} ${recDiff === n ? 'is-on' : ''}`} onClick={() => setRecDiff(n)}>
+                    {recOf(recD, n) ? `⭐ ${label}` : label}
+                  </button>
+                ))}
+              </div>
+              <AffixGrid season={season} diff={recDiff} value={recSel} onChange={setRecSel} />
+              <div className="row gap-sm">
+                <input className="grow" placeholder="Catatan (opsional), mis. butuh 2 healer" value={recNote} onChange={(e) => setRecNote(e.target.value)} maxLength={120} />
+                <button className="btn btn-primary btn-sm" disabled={busy || !recSel.length} onClick={() => saveRec(recSel)}>
+                  Simpan
+                </button>
+                {recLoaded && (
+                  <button className="btn btn-ghost btn-sm text-red" disabled={busy} onClick={() => confirm('Hapus rekomendasi ini?') && saveRec([])}>
+                    Hapus
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="rec-board rec-shot" ref={boardRef}>
+            {recs.length === 0 && <p className="muted">Belum ada rekomendasi.</p>}
+            {sd.filter(([k]) => recs.some((r) => r.dungeon === k)).map(([k, label, ic]) => (
+              <div key={k} className="rec-dungeon">
+                <div className="rec-head">
+                  <img className="boss-ic" src={ic} alt="" />
+                  <b>{label}</b>
+                </div>
+                {recs
+                  .filter((r) => r.dungeon === k)
+                  .sort((a, b) => b.difficulty - a.difficulty)
+                  .map((r) => {
+                    const [, dl, cls] = diffOf(r.difficulty)
+                    return (
+                      <div key={r.difficulty} className="rec-row">
+                        <span className={`diff-badge ${cls}`}>{dl}</span>
+                        <AffixChips keys={r.affixes} score={r.affix_score} diff={r.difficulty} note={r.note} />
+                        {isOld(r) && <span className="rec-old small text-yellow" title="Dibuat sebelum reset Senin ini">⚠ minggu lalu</span>}
+                      </div>
+                    )
+                  })}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : tab === 'rekap' ? (
         <div className="card">
           <div className="row gap-sm carry-filters">
             <input placeholder="Cari nama / job…" value={q} onChange={(e) => setQ(e.target.value)} />
             <select value={need} onChange={(e) => setNeed(e.target.value)} title="Tampilkan hanya member yang belum clear tingkat ini">
               <option value="">Semua member</option>
-              {DUNGEONS.map(([k, label]) =>
+              {sd.map(([k, label]) =>
                 DIFFS.map(([n, dl]) => (
                   <option key={`${k}|${n}`} value={`${k}|${n}`}>{`Belum clear ${label} · ${dl}`}</option>
                 )),
@@ -806,7 +1042,7 @@ export default function Carry() {
               <thead>
                 <tr>
                   <th>Member</th>
-                  {DUNGEONS.map(([k, label, ic]) => (
+                  {sd.map(([k, label, ic]) => (
                     <th key={k} title={label}>
                       <img className="boss-ic" src={ic} alt="" />
                       <div className="small">{label.split(' ')[0]}</div>
@@ -826,7 +1062,7 @@ export default function Carry() {
                         </span>
                       </span>
                     </td>
-                    {DUNGEONS.map(([k, label]) => {
+                    {sd.map(([k, label]) => {
                       const b = best.get(`${m.id}|${k}`)
                       const sc = b?.score
                       if (!b) return <td key={k} className="muted center" title={`Belum ada report clear ${label}`}>–</td>
@@ -903,6 +1139,8 @@ export default function Carry() {
               )
             })}
         </div>
+      )}
+      </>
       )}
     </div>
   )

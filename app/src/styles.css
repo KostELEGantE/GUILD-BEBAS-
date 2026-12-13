@@ -1621,3 +1621,30 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .shot-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; padding: 10px 14px; border-radius: 10px; background: linear-gradient(90deg, rgba(224, 180, 90, .22), rgba(224, 180, 90, .04)); border: 1px solid rgba(224, 180, 90, .4); }
 .shot-title b { font-size: 24px; color: #ffd772; letter-spacing: .3px; }
 .shot-title span { font-size: 14px; color: var(--muted); }
+/* Carry: affix di kanan pilihan dungeon */
+.carry-top { display: grid; grid-template-columns: auto minmax(280px, 1fr); gap: 18px; align-items: start; }
+.carry-left, .carry-right { display: grid; gap: 10px; min-width: 0; }
+.carry-right { border-left: 1px solid var(--line); padding-left: 16px; }
+.affix-empty { padding: 16px 0; }
+@media (max-width: 1100px) { .carry-top { grid-template-columns: 1fr; } .carry-right { border-left: 0; padding-left: 0; } }
+
+/* ---- rekomendasi affix guild ---- */
+.carry-season { margin-bottom: 8px; }
+.rec-editor { display: grid; gap: 10px; padding: 12px; margin-bottom: 14px; border: 1px dashed var(--line); border-radius: 12px; }
+.boss-btn.sm img { width: 48px; height: 48px; }
+.rec-board { display: grid; gap: 12px; }
+.rec-dungeon { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, .02); display: grid; gap: 8px; }
+.rec-head { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.rec-head .boss-ic { width: 44px; height: 44px; border-radius: 50%; }
+.rec-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: start; }
+.rec-row .diff-badge { justify-self: start; }
+.affix-rec { display: grid; gap: 6px; min-width: 0; }
+.affix-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.affix-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 999px; border: 1px solid rgba(233, 132, 90, .35); background: rgba(233, 132, 90, .08); font-size: 13px; white-space: nowrap; }
+.affix-chip img { width: 26px; height: 26px; border-radius: 6px; }
+.affix-chip .affix-pts.sm { margin-left: 0; }
+.text-yellow { color: #f0c24b; }
+.text-green { color: #5fd38d; }
+.rec-shot.shot-capture { padding: 16px; }
+.rec-shot.shot-capture .rec-old { display: none; }
+@media (max-width: 700px) { .rec-row { grid-template-columns: 1fr; } }
