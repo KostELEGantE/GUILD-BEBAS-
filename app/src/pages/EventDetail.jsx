@@ -2041,8 +2041,13 @@ function SlotFilled({ m, officer, pzLock, dmgRank, group, mine, picked, dragging
           {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir: sudah keluar guild atau ganti nama yang belum terdeteksi">Bukan member</span> : null}
           <TitleBadge title={m.title} size={13} />
           <NewMemberBadge m={m} short />
-          {m.class ?? '–'} · {fmtNum(m.gear_score)}
+          {m.class ?? '–'}
+          <span className="slot-gs"> · {fmtNum(m.gear_score)}</span>
         </div>
+      </div>
+      <div className="slot-cp-big" aria-hidden="true">
+        <span>CP</span>
+        <b>{fmtNum(m.gear_score)}</b>
       </div>
       {editable && (
         <div className="slot-actions">

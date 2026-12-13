@@ -1573,7 +1573,7 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .affix-pts.sm { margin-left: 4px; font-size: 10px; }
 /* nama party fix di slot: tampil di mode foto */
 .slot-fixname { display: none; font-size: 10.5px; font-weight: 700; color: var(--g, #9fb3ff); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shot-mode .slot-fixname { display: block; }
+.shot-mode .slot-fixname { display: none !important; }
 .party-cp { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: rgba(224, 180, 90, .10); border: 1px solid rgba(224, 180, 90, .3); font-size: 12px; }
 .party-cp b { color: #ffd772; font-size: 13px; }
 .affix-grid { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: 8px; }
@@ -1602,3 +1602,19 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .shot-capture .group-handle { white-space: nowrap; }
 .party-cp span, .party-cp b { white-space: nowrap; }
 .shot-mode .group-handle { display: none !important; }
+/* foto: semua kotak pemain sama tinggi, Total CP sejajar di bawah */
+.shot-capture .party-card { display: flex; flex-direction: column; }
+.shot-capture .party-card .slots { display: grid; gap: 6px; }
+.shot-capture .party-card .slots > li > .slot { height: 58px; min-height: 58px; box-sizing: border-box; align-items: center; }
+.shot-capture .party-card .slot-info { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.shot-capture .party-cp { margin-top: auto; }
+.shot-capture .party-card .slots { margin-bottom: 8px; }
+.shot-mode .slot-group { box-shadow: none !important; }
+/* foto: CP tiap pemain besar di kanan kotak (2 baris) */
+.slot-cp-big { display: none; }
+.shot-mode .slot-cp-big { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; margin-left: auto; padding-left: 6px; line-height: 1.05; }
+.shot-mode .slot-cp-big span { font-size: 10px; color: var(--muted); letter-spacing: .5px; }
+.shot-mode .slot-cp-big b { font-size: 16px; color: #ffd772; white-space: nowrap; }
+.shot-mode .slot-gs { display: none; }
+.shot-capture .slot .slot-info { flex: 1 1 auto; }
+.shot-capture .party-cp { font-size: 13px; padding: 7px 10px; } .shot-capture .party-cp b { font-size: 18px; }
