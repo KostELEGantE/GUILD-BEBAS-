@@ -11,6 +11,21 @@ import bossTomb from '../assets/boss_tomb_king.webp'
 import bossBlood from '../assets/boss_blood_knight.webp'
 import bossAbyssal from '../assets/boss_abyssal.webp'
 import bossHound from '../assets/boss_hound.webp'
+import affix_blind from '../assets/affix_blind.webp'
+import affix_boss_dmg_up from '../assets/affix_boss_dmg_up.webp'
+import affix_critical_wound from '../assets/affix_critical_wound.webp'
+import affix_frost from '../assets/affix_frost.webp'
+import affix_boss_res from '../assets/affix_boss_res.webp'
+import affix_burn from '../assets/affix_burn.webp'
+import affix_orb from '../assets/affix_orb.webp'
+import affix_damage_spread from '../assets/affix_damage_spread.webp'
+import affix_ranged_compress from '../assets/affix_ranged_compress.webp'
+import affix_melee_compress from '../assets/affix_melee_compress.webp'
+import affix_boss_dmg_down from '../assets/affix_boss_dmg_down.webp'
+import affix_suppress from '../assets/affix_suppress.webp'
+import affix_thunderfall from '../assets/affix_thunderfall.webp'
+import affix_thorn_zone from '../assets/affix_thorn_zone.webp'
+import affix_chain_lightning from '../assets/affix_chain_lightning.webp'
 
 // Calamity Zone · Cursed Mausoleum: 5 dungeon, 5 tingkat
 export const DUNGEONS = [
@@ -36,6 +51,28 @@ const DUNGEON_WORDS = [
   ['hound', /hound|hades/i],
 ]
 const dungeonFromText = (t) => DUNGEON_WORDS.find(([, re]) => re.test(t))?.[0] ?? null
+// affix pilihan (Nightmare ke atas), skor sesuai game
+export const AFFIXES = [
+  ['boss_dmg_down', 'Pengurangan DMG Boss', 30, 'DMG yang diterima Boss berkurang', affix_boss_dmg_down],
+  ['boss_dmg_up', 'Bonus DMG Boss', 30, 'DMG Boss bertambah', affix_boss_dmg_up],
+  ['boss_res', 'RES Boss', 30, 'RES CRIT Boss naik, CRIT DMG yang diterima berkurang', affix_boss_res],
+  ['damage_spread', 'Damage Spread', 30, 'Serangan dasar Boss menambahkan All DMG', affix_damage_spread],
+  ['thorn_zone', 'Thorn Zone', 60, 'Menyerang boss memberi Vulnerability: DMG diterima +5%, maks 10 stack', affix_thorn_zone],
+  ['burn', 'Burn', 30, 'Tiap 20 dtk kobaran api di pemain acak, DMG ke rekan dalam radius 6 m selama 5 dtk', affix_burn],
+  ['thunderfall', 'Thunderfall', 30, 'Tiap 15 dtk Boss melepaskan Thunderfall: Damage + Stun', affix_thunderfall],
+  ['critical_wound', 'Critical Wound', 30, 'HP di bawah 90%: menerima DMG 5% Max HP per detik', affix_critical_wound],
+  ['suppress', 'Suppress', 30, 'Setiap menerima DMG, Heal diterima -2%, maks 50 stack', affix_suppress],
+  ['ranged_compress', 'Ranged Compress', 30, 'DMG ke Boss dari jarak jauh berkurang, maks 30%', affix_ranged_compress],
+  ['melee_compress', 'Melee Compress', 30, 'DMG ke Boss dari jarak dekat berkurang, maks 30%', affix_melee_compress],
+  ['orb', 'Orb', 30, 'Tiap 90 dtk Boss memanggil Orb; meledak setelah beberapa saat dan memberi DMG ke seluruh area', affix_orb],
+  ['frost', 'Frost', 30, 'Tiap 15 dtk Frost: Slow di area, setelah 3 dtk DMG + Freeze', affix_frost],
+  ['blind', 'Blind', 30, 'Tiap 15 dtk Dark Orb: menyentuhnya memberi DMG + Blind', affix_blind],
+  ['chain_lightning', 'Affix petir berantai', 30, 'Keterangan belum diketahui (nama & efek dari game belum ada)', affix_chain_lightning],
+]
+// skor afiks yang terlihat di game per tingkat (Nightmare: 150). Tingkat lain belum diketahui.
+const AFFIX_TARGET = { 3: 150 }
+// pemilih affix belum dinyalakan (menunggu konfirmasi nama ikon dari user)
+const SHOW_AFFIX = false
 const dName = (k) => DUNGEONS.find((d) => d[0] === k)?.[1] ?? k
 const diffOf = (n) => DIFFS.find((d) => d[0] === n) || [n, `Lv ${n}`, '']
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
@@ -293,6 +330,9 @@ export default function Carry() {
   const [drop, setDrop] = useState(false)
   const [addName, setAddName] = useState('')
   const [note, setNote] = useState('')
+  const [affixes, setAffixes] = useState([])
+  const [affixInfo, setAffixInfo] = useState(null) // affix yang sedang dilihat keterangannya
+  const affixScore = affixes.reduce((a, k) => a + (AFFIXES.find((x) => x[0] === k)?.[2] || 0), 0)
 
   // carry biasanya di tingkat paling sulit yang bisa dilakukan carrier:
   // tingkat otomatis = tertinggi yang pernah di-report carrier ini (dungeon ini dulu, lalu dungeon mana pun)
@@ -372,8 +412,11 @@ export default function Carry() {
         p_member_ids: picked.map((x) => x.id),
         p_cleared_on: date,
         p_note: note,
+        p_affixes: SHOW_AFFIX && diff >= 3 ? affixes : [],
+        p_affix_score: SHOW_AFFIX && diff >= 3 && affixes.length ? affixScore : null,
       })
       setPicked([])
+      setAffixes([])
       setOthers([])
       setGuesses([])
       setReadInfo(null)
@@ -405,8 +448,8 @@ export default function Carry() {
       if (!r) continue
       const k = `${c.member_id}|${r.dungeon}`
       const cur = b.get(k)
-      if (!cur || r.difficulty > cur.diff || (r.difficulty === cur.diff && r.cleared_on > cur.date))
-        b.set(k, { diff: r.difficulty, date: r.cleared_on, carrier: r.carrier_id })
+      if (!cur || r.difficulty > cur.diff || (r.difficulty === cur.diff && (r.affix_score || 0) > (cur.score || 0)))
+        b.set(k, { diff: r.difficulty, date: r.cleared_on, carrier: r.carrier_id, score: r.affix_score })
     }
     return b
   }, [wkReports, clears])
@@ -472,6 +515,49 @@ export default function Carry() {
               ))}
             </div>
           </div>
+          {SHOW_AFFIX && diff >= 3 && (
+            <div className="carry-pick">
+              <span className="small muted">
+                {'Affix pilihan · '}
+                <b title={AFFIX_TARGET[diff] ? `Skor afiks ${diffOf(diff)[1]} di game: ${AFFIX_TARGET[diff]}` : 'Total skor afiks yang dipilih'}>
+                  {`Affix Score: ${affixScore}${AFFIX_TARGET[diff] ? `/${AFFIX_TARGET[diff]}` : ''}`}
+                </b>
+              </span>
+              <div className="affix-grid">
+                {AFFIXES.map(([k, label, pts, , icon]) => {
+                  const on = affixes.includes(k)
+                  return (
+                    <button
+                      key={k}
+                      className={`affix-ic ${on ? 'is-on' : ''} ${affixInfo === k ? 'is-focus' : ''}`}
+                      aria-label={label}
+                      onFocus={() => setAffixInfo(k)}
+                      onClick={() => {
+                        setAffixInfo(k)
+                        setAffixes(on ? affixes.filter((x) => x !== k) : [...affixes, k])
+                      }}
+                    >
+                      <img src={icon} alt="" />
+                      <span className="affix-pts">{pts}</span>
+                      {on && <span className="affix-check">✓</span>}
+                    </button>
+                  )
+                })}
+              </div>
+              {affixInfo && (() => {
+                const a = AFFIXES.find((x) => x[0] === affixInfo)
+                return a ? (
+                  <div className="affix-info">
+                    <img src={a[4]} alt="" />
+                    <div>
+                      <b>{a[1]}</b> <span className="affix-pts">{a[2]}</span>
+                      <div className="small">{a[3]}</div>
+                    </div>
+                  </div>
+                ) : null
+              })()}
+            </div>
+          )}
           <div className="row gap-sm carry-meta">
             <label className="small">
               Carry oleh{' '}
@@ -742,12 +828,14 @@ export default function Carry() {
                     </td>
                     {DUNGEONS.map(([k, label]) => {
                       const b = best.get(`${m.id}|${k}`)
+                      const sc = b?.score
                       if (!b) return <td key={k} className="muted center" title={`Belum ada report clear ${label}`}>–</td>
                       const [, dl, cls] = diffOf(b.diff)
                       return (
                         <td key={k} className="center">
                           <span className={`diff-badge ${cls}`} title={`${label} · ${dl} · ${b.date}${b.carrier && b.carrier !== m.id ? ` · carry oleh ${byId.get(b.carrier)?.name ?? '?'}` : ''}`}>
                             {dl}
+                            {sc ? <span className="affix-pts sm">{sc}</span> : null}
                           </span>
                         </td>
                       )
@@ -801,6 +889,15 @@ export default function Carry() {
                     )}
                   </div>
                   <div className="small notranslate">{who.join(', ')}</div>
+                  {r.affixes?.length > 0 && (
+                    <div className="small">
+                      <b>{`Affix ${r.affix_score ?? ''}: `}</b>
+                      {r.affixes.map((k) => {
+                        const a = AFFIXES.find((x) => x[0] === k)
+                        return a ? <img key={k} className="affix-mini" src={a[4]} alt={a[1]} title={`${a[1]} · ${a[2]}`} /> : <span key={k}>{k} </span>
+                      })}
+                    </div>
+                  )}
                   {r.note && <div className="small muted">{r.note}</div>}
                 </div>
               )

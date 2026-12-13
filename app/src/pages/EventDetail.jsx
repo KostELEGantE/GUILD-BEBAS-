@@ -1006,6 +1006,12 @@ export default function EventDetail({ id, initialTab }) {
             )
           })}
         </ul>
+        {slots.some(Boolean) && (
+          <div className="party-cp" title="Total CP (Gear Score) semua pemain di party ini">
+            <span>Total CP</span>
+            <b>{fmtNum(slots.reduce((a, x) => a + (x ? memberById.get(x.member_id)?.gear_score || 0 : 0), 0))}</b>
+          </div>
+        )}
       </div>
     )
   }
@@ -2023,6 +2029,7 @@ function SlotFilled({ m, officer, pzLock, dmgRank, group, mine, picked, dragging
           {pzLock && <span className="officer-crown" title="Dikunci moderator ke party ini (bukan officer)">🔒</span>}
           {m.name}
         </div>
+        {group && <div className="slot-fixname notranslate" style={{ '--g': groupColor(group.id) }}>{`🤝 ${group.name}`}</div>}
         {(over || swapTarget) && <div className="slot-swap-hint">⇄ Tukar</div>}
         <div className="slot-sub">
           {!m.active ? <span className="pill pill-grey slot-ex" title="Tidak ada di import member terakhir: sudah keluar guild atau ganti nama yang belum terdeteksi">Bukan member</span> : null}

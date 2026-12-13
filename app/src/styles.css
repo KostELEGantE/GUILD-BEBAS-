@@ -1567,3 +1567,23 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 /* Polarity: pemain non-officer yang dikunci moderator */
 .slot.slot-pzlock { border-color: #6cc3ff !important; background: linear-gradient(90deg, rgba(108, 195, 255, .20), rgba(108, 195, 255, .05)) !important; box-shadow: 0 0 0 1px rgba(108, 195, 255, .55), 0 0 12px rgba(108, 195, 255, .25); }
 .slot.slot-pzlock .slot-name { color: #a9dcff; }
+.affix-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(180, 140, 255, .35); background: rgba(150, 110, 230, .10); color: var(--text); cursor: pointer; font-size: 13.5px; }
+.affix-btn.is-on { border-color: #e9845a; background: rgba(233, 132, 90, .2); font-weight: 700; }
+.affix-pts { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #3c4467; color: #fff; }
+.affix-pts.sm { margin-left: 4px; font-size: 10px; }
+/* nama party fix di slot: tampil di mode foto */
+.slot-fixname { display: none; font-size: 10.5px; font-weight: 700; color: var(--g, #9fb3ff); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shot-mode .slot-fixname { display: block; }
+.party-cp { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: rgba(224, 180, 90, .10); border: 1px solid rgba(224, 180, 90, .3); font-size: 12px; }
+.party-cp b { color: #ffd772; font-size: 13px; }
+.affix-grid { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: 8px; }
+.affix-ic { position: relative; width: 64px; height: 64px; padding: 0; border-radius: 12px; border: 2px solid transparent; background: none; cursor: pointer; opacity: .55; transition: opacity .12s, transform .12s; }
+.affix-ic img { width: 100%; height: 100%; border-radius: 10px; display: block; }
+.affix-ic:hover { opacity: .85; }
+.affix-ic.is-on { opacity: 1; border-color: #e9845a; box-shadow: 0 0 0 2px rgba(233, 132, 90, .35); }
+.affix-ic.is-focus { transform: translateY(-2px); }
+.affix-ic .affix-pts { position: absolute; top: -6px; right: -6px; }
+.affix-check { position: absolute; bottom: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #e9845a; color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+.affix-info { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(180, 140, 255, .35); background: rgba(150, 110, 230, .08); max-width: 560px; }
+.affix-info img { width: 44px; height: 44px; border-radius: 8px; }
+.affix-mini { width: 26px; height: 26px; border-radius: 6px; vertical-align: middle; margin-right: 3px; }
