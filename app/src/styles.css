@@ -1587,3 +1587,7 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .affix-info { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(180, 140, 255, .35); background: rgba(150, 110, 230, .08); max-width: 560px; }
 .affix-info img { width: 44px; height: 44px; border-radius: 8px; }
 .affix-mini { width: 26px; height: 26px; border-radius: 6px; vertical-align: middle; margin-right: 3px; }
+/* mode foto: tanpa sorotan officer / kunci dan tanpa label #rank */
+.shot-mode .slot-dmg-rank, .shot-mode .officer-crown { display: none !important; }
+.shot-mode .slot.slot-officer, .shot-mode .slot.slot-pzlock { border-color: var(--line) !important; background: var(--panel-2) !important; box-shadow: none !important; }
+.shot-mode .slot.slot-officer .slot-name, .shot-mode .slot.slot-pzlock .slot-name { color: inherit; }
