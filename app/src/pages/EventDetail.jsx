@@ -36,7 +36,11 @@ export default function EventDetail({ id, initialTab }) {
     if (!el) return
     setShooting(name)
     // ukuran foto selalu sama, tidak tergantung lebar layar / zoom pengguna: 1 kolom per party (maks 6), lebar tetap
-    const cols = Math.max(1, Math.min(6, Math.max(0, ...[...el.querySelectorAll('.party-grid')].map((g) => g.children.length)) || 5))
+    // tiap grid dibagi rata per baris (mis. 6 party -> 3 + 3), kartu selalu sama lebar
+    const grids = [...el.querySelectorAll('.party-grid')]
+    const evenCols = (n) => (n <= 0 ? 1 : Math.ceil(n / Math.ceil(n / 4))) // maks 4 kolom: 5 -> 3+2, 6 -> 3+3, 7 -> 4+3, 8 -> 4+4
+    grids.forEach((g) => g.style.setProperty('--shot-cols', evenCols(g.children.length)))
+    const cols = Math.max(1, ...grids.map((g) => evenCols(g.children.length)))
     el.style.setProperty('--shot-cols', cols)
     el.style.width = `${cols * 250 + 40}px`
     el.classList.add('shot-mode', 'shot-capture')
@@ -95,6 +99,7 @@ export default function EventDetail({ id, initialTab }) {
       el.querySelector(':scope > .shot-title')?.remove()
       el.style.width = ''
       el.style.removeProperty('--shot-cols')
+      el.querySelectorAll('.party-grid').forEach((g) => g.style.removeProperty('--shot-cols'))
       setShooting(null)
     }
   }

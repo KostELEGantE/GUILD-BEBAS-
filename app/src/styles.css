@@ -1593,7 +1593,7 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .shot-mode .slot.slot-officer .slot-name, .shot-mode .slot.slot-pzlock .slot-name { color: inherit; }
 /* foto: ukuran & tata letak seragam, semua IGN terbaca penuh */
 .shot-capture { max-width: none !important; box-sizing: border-box; }
-.shot-capture .party-grid { grid-template-columns: repeat(var(--shot-cols, 5), minmax(0, 1fr)) !important; gap: 10px !important; }
+.shot-capture .party-grid { grid-template-columns: repeat(var(--shot-cols, 5), 240px) !important; gap: 10px !important; justify-content: start; }
 .shot-capture .slot { min-height: 52px; }
 .shot-capture .slot-name { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: break-word; line-height: 1.2; font-size: 14px; }
 .shot-capture .slot-sub, .shot-capture .slot-sub * { white-space: nowrap; }
@@ -1687,3 +1687,7 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .lane-chip button:hover { color: var(--text); }
 .shot-title span { white-space: nowrap; }
 .lane-title .lane-shot { margin-left: auto; padding: 2px 8px; }
+/* menu pilih party (Grup / Pisah) tidak ikut di foto */
+.shot-mode .split-bar, .shot-capture .split-bar, .shot-mode .split-overlay, .shot-capture .split-overlay, .shot-mode .merge-pick { display: none !important; }
+.shot-mode .split-wrap.is-sel, .shot-capture .split-wrap.is-sel { outline: none; }
+.shot-mode .party-grip, .shot-capture .party-grip { display: none !important; }
