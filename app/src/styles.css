@@ -1691,3 +1691,8 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .shot-mode .split-bar, .shot-capture .split-bar, .shot-mode .split-overlay, .shot-capture .split-overlay, .shot-mode .merge-pick { display: none !important; }
 .shot-mode .split-wrap.is-sel, .shot-capture .split-wrap.is-sel { outline: none; }
 .shot-mode .party-grip, .shot-capture .party-grip { display: none !important; }
+/* nama party tidak boleh tertutup tombol di kepala kartu */
+.party-head .party-name, .party-head .party-name-input { flex: 1 1 auto; min-width: 48px; }
+.party-grid.compact .party-name, .party-grid.compact .party-name-input { min-width: 48px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-grid.compact .party-head { gap: 4px; }
+.party-grid.compact .party-menu-btn { min-width: 26px; height: 24px; font-size: 15px; }

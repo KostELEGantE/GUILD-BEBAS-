@@ -1091,16 +1091,8 @@ export default function EventDetail({ id, initialTab }) {
                 {`✓${slots.filter((x) => x?.joined_at).length}/${ms.length}`}
               </span>
             ))}
-          {isAdmin && ev.party_count > 1 && (
-            <button className="party-menu-btn party-del-btn" title="Hapus party ini (party di bawahnya naik satu nomor)" disabled={busy} onClick={(e) => {
-              e.stopPropagation()
-              deleteParty(p)
-            }}>
-              🗑
-            </button>
-          )}
-          {canManageParty(p) && ms.length > 0 && (
-            <button className="party-menu-btn" title="Atur party: keluarkan pemain / kosongkan" onClick={(e) => {
+          {canManageParty(p) && (ms.length > 0 || isAdmin) && (
+            <button className="party-menu-btn" title="Atur party: keluarkan pemain / kosongkan / hapus party" onClick={(e) => {
               e.stopPropagation()
               setManageParty(p)
             }}>
@@ -2082,6 +2074,15 @@ export default function EventDetail({ id, initialTab }) {
           memberById={memberById}
           busy={busy}
           onClose={() => setManageParty(null)}
+          onDelete={
+            isAdmin && ev.party_count > 1
+              ? () => {
+                  const p = manageParty
+                  setManageParty(null)
+                  deleteParty(p)
+                }
+              : null
+          }
           onAdd={() => {
             const p = manageParty
             const e = firstEmpty(p, p)
@@ -2661,7 +2662,7 @@ function GroupChoiceModal({ ask, partyName, memberById, onePerAccount, onWhole, 
 }
 
 /** Atur satu party (ramah HP): pilih pemain lalu keluarkan, atau kosongkan seluruh party */
-function ManagePartyModal({ title, slots, memberById, busy, onClose, onRemove, onAdd }) {
+function ManagePartyModal({ title, slots, memberById, busy, onClose, onRemove, onAdd, onDelete }) {
   const [sel, setSel] = useState(() => new Set())
   const ids = slots.map((s) => s.member_id)
   const all = sel.size === ids.length && ids.length > 0
@@ -2714,6 +2715,11 @@ function ManagePartyModal({ title, slots, memberById, busy, onClose, onRemove, o
           {ids.length < 99 && (
             <button className="btn" disabled={busy} onClick={onAdd}>
               + Tambah pemain
+            </button>
+          )}
+          {onDelete && (
+            <button className="btn btn-ghost text-red" disabled={busy} title="Hapus party ini; party di bawahnya naik satu nomor" onClick={onDelete}>
+              🗑 Hapus party
             </button>
           )}
         </div>
