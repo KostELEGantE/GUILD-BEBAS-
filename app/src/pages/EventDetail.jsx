@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
 import {
-  modeOf, ROLES, STATUS_LABEL, fmtDate, fmtNum, isOnline, navigate, groupColor, toLocalInput, sectionsOf, defaultPartyName, debounce, splitSection, mergeSection, rawSections,
+  modeOf, ROLES, STATUS_LABEL, fmtDate, fmtNum, isOnline, navigate, groupColor, toLocalInput, sectionsOf, defaultPartyName, debounce, splitSection, mergeSection, rawSections, laneGroups,
 } from '../lib/util.js'
 import { EventForm } from './Events.jsx'
 import Attendance from './Attendance.jsx'
@@ -36,7 +36,7 @@ export default function EventDetail({ id, initialTab }) {
     if (!el) return
     setShooting(name)
     // ukuran foto selalu sama, tidak tergantung lebar layar / zoom pengguna: 1 kolom per party (maks 6), lebar tetap
-    const cols = Math.max(1, Math.min(6, el.querySelectorAll('.party-grid > *').length || 5))
+    const cols = Math.max(1, Math.min(6, Math.max(0, ...[...el.querySelectorAll('.party-grid')].map((g) => g.children.length)) || 5))
     el.style.setProperty('--shot-cols', cols)
     el.style.width = `${cols * 250 + 40}px`
     el.classList.add('shot-mode', 'shot-capture')
@@ -837,6 +837,47 @@ export default function EventDetail({ id, initialTab }) {
     if (sec.parties < 2) return alert('Bagian ini hanya punya 1 party')
     setSplitSel({ i, picked: [], name: `${sec.name} ${secs.filter((x) => x.name.startsWith(sec.name)).length + 1}` })
   }
+  function askGroup(i) {
+    setSplitSel({ i, mode: 'group', picked: [], name: secs[i].lanes.length ? '' : 'MID' })
+  }
+  /** jadikan party terpilih satu grup (MID / ATAS / BAWAH ...) di dalam bagian; party disusun berurutan per grup */
+  function applyLanes(i, newLanes, msg) {
+    const sec = secs[i]
+    const all = Array.from({ length: sec.parties }, (_, k) => sec.from + k)
+    const grouped = new Set(newLanes.flatMap((l) => l.ps))
+    const rest = all.filter((p) => !grouped.has(p))
+    const secOrder = [...newLanes.flatMap((l) => l.ps), ...rest]
+    const next = secs.map((x, k) => (k === i ? { ...x, lanes: newLanes.map((l) => ({ name: l.name, parties: l.ps.length })) } : x))
+    if (secOrder.every((p, k) => p === all[k])) return saveSections(rawSections(next), msg)
+    const order = [
+      ...secs.slice(0, i).flatMap((x) => Array.from({ length: x.parties }, (_, k) => x.from + k)),
+      ...secOrder,
+      ...secs.slice(i + 1).flatMap((x) => Array.from({ length: x.parties }, (_, k) => x.from + k)),
+    ]
+    applyOrder(order, rawSections(next), msg)
+  }
+  function doGroup() {
+    const { i, picked, name } = splitSel
+    if (!picked.length) return alert('Pilih minimal 1 party')
+    if (!name.trim()) return alert('Isi nama grup, mis. MID / ATAS / BAWAH')
+    const lanes = laneGroups(secs[i]).filter((l) => l.name !== null)
+    const newLanes = lanes.map((l) => ({ ...l, ps: l.ps.filter((p) => !picked.includes(p)) })).filter((l) => l.ps.length)
+    newLanes.push({ name: name.trim(), ps: [...picked].sort((a, b) => a - b) })
+    setSplitSel((o) => ({ ...o, picked: [], name: '' }))
+    applyLanes(i, newLanes, `Grup "${name.trim()}" dibuat (${picked.length} party)`)
+  }
+  function removeLane(i, k) {
+    const lanes = laneGroups(secs[i]).filter((l) => l.name !== null)
+    const name = lanes[k].name
+    applyLanes(i, lanes.filter((_, j) => j !== k), `Grup "${name}" dihapus (partynya tetap)`)
+  }
+  function renameLane(i, k) {
+    const lanes = laneGroups(secs[i]).filter((l) => l.name !== null)
+    const name = prompt('Nama grup:', lanes[k].name)
+    if (!name?.trim()) return
+    lanes[k] = { ...lanes[k], name: name.trim() }
+    applyLanes(i, lanes, 'Nama grup diubah')
+  }
   const selMark = (p, mode) =>
     setSplitSel((o) => {
       if (!o) return o
@@ -859,8 +900,8 @@ export default function EventDetail({ id, initialTab }) {
     const contiguous = keep.every((x, k) => x === sec.from + k)
     const next = [
       ...secs.slice(0, i),
-      { ...sec, parties: keep.length },
-      { ...sec, name: name.trim(), parties: moved.length, start: contiguous ? (sec.start || 1) + keep.length : 1 },
+      { ...sec, parties: keep.length, lanes: [] },
+      { ...sec, name: name.trim(), parties: moved.length, start: contiguous ? (sec.start || 1) + keep.length : 1, lanes: [] },
       ...secs.slice(i + 1),
     ]
     setSplitSel(null)
@@ -1698,6 +1739,9 @@ export default function EventDetail({ id, initialTab }) {
                     </button>
                     {isAdmin && (
                       <>
+                        <button type="button" className="btn btn-ghost btn-sm shot-btn" disabled={busy} title="Kelompokkan party di bagian ini (mis. MID / ATAS / BAWAH)" onClick={() => askGroup(i)}>
+                          🗂 Grup
+                        </button>
                         <button type="button" className="btn btn-ghost btn-sm shot-btn" disabled={busy} title="Pisah bagian ini jadi dua (isi party tidak berubah)" onClick={() => askSplit(i)}>
                           ✂ Pisah
                         </button>
@@ -1724,11 +1768,13 @@ export default function EventDetail({ id, initialTab }) {
                   {splitSel?.i === i && (
                     <div className="banner banner-gold split-bar">
                       <span>
-                        {'✂ Pilih party yang mau dipisah: '}
+                        {splitSel.mode === 'group' ? '🗂 Pilih party untuk satu grup: ' : '✂ Pilih party yang mau dipisah: '}
                         <b>klik</b>
                         {' atau '}
                         <b>tahan & seret</b>
-                        {` di daftar ini atau di kotak party. Terpilih ${splitSel.picked.length} party → jadi bagian baru.`}
+                        {splitSel.mode === 'group'
+                          ? ` di daftar ini atau di kotak party. Terpilih ${splitSel.picked.length} party → jadi grup baru di "${sec.name}". Ulangi untuk grup berikutnya.`
+                          : ` di daftar ini atau di kotak party. Terpilih ${splitSel.picked.length} party → jadi bagian baru.`}
                       </span>
                       <div className="split-chips" onMouseLeave={() => {}}>
                         {Array.from({ length: sec.parties }, (_, j) => {
@@ -1755,51 +1801,101 @@ export default function EventDetail({ id, initialTab }) {
                           )
                         })}
                       </div>
-                      <input value={splitSel.name} onChange={(e) => setSplitSel((o) => ({ ...o, name: e.target.value }))} placeholder="Nama bagian baru" />
-                      <button className="btn btn-ghost btn-sm" onClick={() => setSplitSel((o) => ({ ...o, picked: Array.from({ length: Math.floor(sec.parties / 2) }, (_, k) => sec.to - k).reverse() }))}>
-                        Separuh bawah
-                      </button>
-                      <button className="btn btn-primary btn-sm" disabled={busy || !splitSel.picked.length || splitSel.picked.length >= sec.parties} onClick={doSplit}>
-                        Pisah
-                      </button>
+                      {splitSel.mode === 'group' && sec.lanes.length > 0 && (
+                        <div className="lane-list">
+                          <span className="small muted">Grup sekarang:</span>
+                          {laneGroups(sec)
+                            .filter((l) => l.name !== null)
+                            .map((l, k) => (
+                              <span key={k} className="lane-chip">
+                                <b>{l.name}</b>
+                                <span className="muted">{` ${l.ps.length} party`}</span>
+                                <button type="button" title="Ganti nama" disabled={busy} onClick={() => renameLane(i, k)}>✎</button>
+                                <button type="button" title="Hapus grup (party tetap)" disabled={busy} onClick={() => removeLane(i, k)}>✕</button>
+                              </span>
+                            ))}
+                        </div>
+                      )}
+                      {splitSel.mode === 'group' && (
+                        <div className="lane-presets">
+                          {['MID', 'ATAS', 'BAWAH', 'DEF', 'ROAM'].map((n) => (
+                            <button key={n} type="button" className={`btn btn-sm ${splitSel.name === n ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSplitSel((o) => ({ ...o, name: n }))}>
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <input value={splitSel.name} onChange={(e) => setSplitSel((o) => ({ ...o, name: e.target.value }))} placeholder={splitSel.mode === 'group' ? 'Nama grup, mis. MID' : 'Nama bagian baru'} />
+                      {splitSel.mode !== 'group' && (
+                        <button className="btn btn-ghost btn-sm" onClick={() => setSplitSel((o) => ({ ...o, picked: Array.from({ length: Math.floor(sec.parties / 2) }, (_, k) => sec.to - k).reverse() }))}>
+                          Separuh bawah
+                        </button>
+                      )}
+                      {splitSel.mode === 'group' ? (
+                        <button className="btn btn-primary btn-sm" disabled={busy || !splitSel.picked.length} onClick={doGroup}>
+                          Buat grup
+                        </button>
+                      ) : (
+                        <button className="btn btn-primary btn-sm" disabled={busy || !splitSel.picked.length || splitSel.picked.length >= sec.parties} onClick={doSplit}>
+                          Pisah
+                        </button>
+                      )}
                       <button className="btn btn-ghost btn-sm" onClick={() => setSplitSel(null)}>
-                        Batal
+                        {splitSel.mode === 'group' ? 'Selesai' : 'Batal'}
                       </button>
                     </div>
                   )}
-                  <div className={`party-grid compact ${i > 0 ? 'sub-grid' : ''} ${splitSel?.i === i ? 'split-mode' : ''}`} style={balancedCols(sec.parties)}>
-                    {Array.from({ length: sec.parties }, (_, j) => {
-                      const pn = sec.from + j
-                      if (splitSel?.i !== i) return partyCard(pn)
-                      const on = splitSel.picked.includes(pn)
-                      return (
-                        <div key={pn} className={`split-wrap ${on ? 'is-sel' : ''}`}>
-                          {partyCard(pn)}
-                          <div
-                            className="split-overlay"
-                            onMouseDown={(e) => {
-                              e.preventDefault()
-                              dragSelRef.current = on ? 'remove' : 'add'
-                              selMark(pn, dragSelRef.current)
-                            }}
-                            onMouseEnter={() => dragSelRef.current && selMark(pn, dragSelRef.current)}
-                            onTouchStart={() => {
-                              dragSelRef.current = on ? 'remove' : 'add'
-                              selMark(pn, dragSelRef.current)
-                            }}
-                            onTouchMove={(e) => {
-                              const t = e.touches[0]
-                              const el = document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-split-p]')
-                              if (el && dragSelRef.current) selMark(Number(el.dataset.splitP), dragSelRef.current)
-                            }}
-                            data-split-p={pn}
+                  {laneGroups(sec).map((lane, li, arr) => (
+                    <div key={li} className={sec.lanes.length ? 'lane-block' : ''}>
+                      {sec.lanes.length > 0 && (
+                        <div className="lane-title">
+                          <span>{lane.name ?? 'Lainnya'}</span>
+                          <span className="muted">{`${lane.ps.reduce((a, pn) => a + signups.filter((x) => x.party_no === pn).length, 0)}/${lane.ps.length * size}`}</span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm shot-btn lane-shot"
+                            disabled={!!shooting}
+                            title={`Foto grup ${lane.name ?? 'Lainnya'} saja`}
+                            onClick={(e) => photoSection(e.currentTarget.closest('.lane-block'), `${sec.name} · ${lane.name ?? 'Lainnya'}`)}
                           >
-                            {on ? <span className="split-check">✓ dipisah</span> : null}
-                          </div>
+                            📸
+                          </button>
                         </div>
-                      )
-                    })}
-                  </div>
+                      )}
+                      <div className={`party-grid compact ${i > 0 || li > 0 ? 'sub-grid' : ''} ${splitSel?.i === i ? 'split-mode' : ''}`} style={balancedCols(arr.length > 1 ? Math.max(...arr.map((x) => x.ps.length)) : sec.parties)}>
+                        {lane.ps.map((pn) => {
+                          if (splitSel?.i !== i) return partyCard(pn)
+                          const on = splitSel.picked.includes(pn)
+                          return (
+                            <div key={pn} className={`split-wrap ${on ? 'is-sel' : ''}`}>
+                              {partyCard(pn)}
+                              <div
+                                className="split-overlay"
+                                onMouseDown={(e) => {
+                                  e.preventDefault()
+                                  dragSelRef.current = on ? 'remove' : 'add'
+                                  selMark(pn, dragSelRef.current)
+                                }}
+                                onMouseEnter={() => dragSelRef.current && selMark(pn, dragSelRef.current)}
+                                onTouchStart={() => {
+                                  dragSelRef.current = on ? 'remove' : 'add'
+                                  selMark(pn, dragSelRef.current)
+                                }}
+                                onTouchMove={(e) => {
+                                  const t = e.touches[0]
+                                  const el = document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-split-p]')
+                                  if (el && dragSelRef.current) selMark(Number(el.dataset.splitP), dragSelRef.current)
+                                }}
+                                data-split-p={pn}
+                              >
+                                {on ? <span className="split-check">{splitSel.mode === 'group' ? '✓ grup' : '✓ dipisah'}</span> : null}
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </section>
               ))}
 

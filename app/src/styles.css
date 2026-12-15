@@ -1676,3 +1676,14 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .party-del-btn:hover { opacity: 1; border-color: #e05a5a; }
 .party-del-btn + .party-menu-btn { margin-left: 4px; }
 .shot-mode .party-del-btn, .shot-capture .party-del-btn { display: none !important; }
+
+/* ---- grup di dalam bagian (MID / ATAS / BAWAH) ---- */
+.lane-block { margin-bottom: 14px; }
+.lane-title { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 8px; padding: 4px 10px; border-left: 4px solid #e0b45a; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; font-size: 15px; color: #ffd772; background: linear-gradient(90deg, rgba(224, 180, 90, .14), transparent); border-radius: 4px; }
+.lane-title .muted { font-weight: 500; font-size: 12px; }
+.lane-list, .lane-presets { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lane-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; border: 1px solid rgba(224, 180, 90, .5); background: rgba(224, 180, 90, .1); font-size: 13px; }
+.lane-chip button { background: transparent; border: 0; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.lane-chip button:hover { color: var(--text); }
+.shot-title span { white-space: nowrap; }
+.lane-title .lane-shot { margin-left: auto; padding: 2px 8px; }

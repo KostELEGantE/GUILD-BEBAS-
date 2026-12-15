@@ -89,7 +89,15 @@ export function sectionsOf(ev) {
     const n = Math.max(0, Number(s.parties) || 0)
     if (!n) continue
     // start: nomor party pertama di bagian ini (dipakai saat bagian dipisah, agar nama "Sub 11" tetap "Sub 11")
-    out.push({ name: s.name || 'Bagian', prefix: s.prefix ?? s.name ?? 'Party', parties: n, attend: s.attend !== false, start: Math.max(1, Number(s.start) || 1), from, to: from + n - 1 })
+    // lanes: grup di dalam bagian (mis. MID / ATAS / BAWAH), berurutan dari party pertama bagian
+    let left = n
+    const lanes = []
+    for (const l of Array.isArray(s.lanes) ? s.lanes : []) {
+      const c = Math.min(left, Math.max(0, Number(l.parties) || 0))
+      if (c > 0) lanes.push({ name: String(l.name || 'Grup'), parties: c })
+      left -= c
+    }
+    out.push({ name: s.name || 'Bagian', prefix: s.prefix ?? s.name ?? 'Party', parties: n, attend: s.attend !== false, start: Math.max(1, Number(s.start) || 1), lanes, from, to: from + n - 1 })
     from += n
   }
   // party tambahan di luar bagian (mis. ditambah lewat tombol) masuk bagian terakhir
@@ -102,20 +110,33 @@ export function sectionsOf(ev) {
 }
 
 /** Simpan-format bagian (tanpa from/to) */
-export const rawSections = (secs) => secs.map(({ name, prefix, parties, attend, start }) => ({ name, prefix, parties, attend, ...(start > 1 ? { start } : {}) }))
+export const rawSections = (secs) =>
+  secs.map(({ name, prefix, parties, attend, start, lanes }) => ({ name, prefix, parties, attend, ...(start > 1 ? { start } : {}), ...(lanes?.length ? { lanes: lanes.map((l) => ({ name: l.name, parties: l.parties })) } : {}) }))
+
+/** party per grup dalam bagian: [{ name, ps: [nomor party] }], sisa tanpa grup diberi name null */
+export function laneGroups(sec) {
+  const out = []
+  let p = sec.from
+  for (const l of sec.lanes || []) {
+    out.push({ name: l.name, ps: Array.from({ length: l.parties }, (_, k) => p + k) })
+    p += l.parties
+  }
+  if (p <= sec.to) out.push({ name: null, ps: Array.from({ length: sec.to - p + 1 }, (_, k) => p + k) })
+  return out
+}
 
 /** Pisah bagian ke-i setelah `at` party; bagian baru melanjutkan nomor party */
 export function splitSection(secs, i, at, name) {
   const s = secs[i]
-  const a = { ...s, parties: at }
-  const b = { ...s, name, parties: s.parties - at, start: (s.start || 1) + at }
+  const a = { ...s, parties: at, lanes: [] }
+  const b = { ...s, name, parties: s.parties - at, start: (s.start || 1) + at, lanes: [] }
   return rawSections([...secs.slice(0, i), a, b, ...secs.slice(i + 1)])
 }
 
 /** Gabung bagian ke-i dengan bagian di atasnya */
 export function mergeSection(secs, i) {
   const up = secs[i - 1]
-  return rawSections([...secs.slice(0, i - 1), { ...up, parties: up.parties + secs[i].parties }, ...secs.slice(i + 1)])
+  return rawSections([...secs.slice(0, i - 1), { ...up, parties: up.parties + secs[i].parties, lanes: [] }, ...secs.slice(i + 1)])
 }
 
 /** Nama bawaan party ke-p, mis. "Party 3", "STAR 2", "ND1-4" */
@@ -138,7 +159,7 @@ export function debounce(fn, ms = 150) {
 }
 // Link Discord guild (BEBAS / SYNDICATE), dari guild.js
 export const DISCORD_URL = GUILD.discord
-export const APP_VERSION = '2.65'
+export const APP_VERSION = '2.66'
 // class yang bisa dipilih saat mendaftarkan karakter
 export const CLASSES = [
   'Lord Knight', 'Paladin', 'High Wizard', 'Professor', 'Scholar', 'High Priest', 'Champion', 'Sniper',

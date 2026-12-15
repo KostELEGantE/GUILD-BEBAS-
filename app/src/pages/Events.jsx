@@ -240,7 +240,7 @@ export function EventForm({ initial, onDone, customModes = [] }) {
       ? {
           ...initial,
           starts_at: toLocalInput(new Date(initial.starts_at)),
-          sections: sectionsOf(initial).map(({ name, prefix, parties, attend, start }) => ({ name, prefix, parties, attend, ...(start > 1 ? { start } : {}) })),
+          sections: sectionsOf(initial).map(({ name, prefix, parties, attend, start, lanes }) => ({ name, prefix, parties, attend, ...(start > 1 ? { start } : {}), ...(lanes?.length ? { lanes } : {}) })),
         }
       : {
           mode: isAdmin ? 'siege' : 'custom',
