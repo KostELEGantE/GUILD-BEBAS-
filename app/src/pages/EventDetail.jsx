@@ -772,6 +772,33 @@ export default function EventDetail({ id, initialTab }) {
     order.splice(b - 1, 0, a)
     applyOrder(order, null, `${partyName(a)} dipindah ke posisi ${b}`)
   }
+  /** hapus satu party: pindah ke urutan terakhir lalu kurangi jumlah party; anggotanya ke "Belum dapat party" */
+  async function deleteParty(p) {
+    const inP = signups.filter((x) => x.party_no === p)
+    const name = partyName(p)
+    if (!confirm(inP.length ? `Hapus ${name}?\n${inP.length} pemain di party ini pindah ke "Belum dapat party".` : `Hapus ${name} (kosong)?`)) return
+    const N = ev.party_count
+    const si = secs.findIndex((x) => p >= x.from && p <= x.to)
+    const next = secs.map((x, k) => (k === si ? { ...x, parties: x.parties - 1 } : x)).filter((x) => x.parties > 0)
+    beginUndo(`Hapus ${name}`)
+    await run(async () => {
+      for (const x of inP) await rpc('join_slot', { p_event_id: id, p_member_id: x.member_id, p_party_no: null, p_slot_no: null })
+      const pt = parties.find((x) => x.party_no === p)
+      if (pt?.leader_member_id) await rpc('release_party_leader', { p_event_id: id, p_party_no: p })
+      if (pt?.name) await rpc('rename_party', { p_event_id: id, p_party_no: p, p_name: '' }).catch(() => {})
+      for (let sl = 1; sl <= size; sl++) if (reservedOf(p)[sl]) await rpc('reserve_slot', { p_event_id: id, p_party_no: p, p_slot_no: sl, p_label: null })
+      if (p !== N) {
+        const order = Array.from({ length: N }, (_, k) => k + 1).filter((x) => x !== p)
+        order.push(p)
+        await rpc('reorder_parties', { p_event_id: id, p_order: order })
+      }
+      const sections = rawSections(next)
+      await q(supabase.from('events').update({ party_count: N - 1, sections, main_count: sections[0].parties }).eq('id', id))
+      setEv((o) => ({ ...o, party_count: N - 1, sections, main_count: sections[0].parties }))
+      await Promise.all([loadSignups(), loadParties()])
+    }, `${name} dihapus`)
+  }
+
   /** pindahkan party p ke bagian ke-j (masuk di urutan paling bawah bagian itu) */
   function movePartyToSection(p, j) {
     const groups = secs.map((x) => Array.from({ length: x.parties }, (_, k) => x.from + k))
@@ -1018,6 +1045,14 @@ export default function EventDetail({ id, initialTab }) {
                 {`✓${slots.filter((x) => x?.joined_at).length}/${ms.length}`}
               </span>
             ))}
+          {isAdmin && ev.party_count > 1 && (
+            <button className="party-menu-btn party-del-btn" title="Hapus party ini (party di bawahnya naik satu nomor)" disabled={busy} onClick={(e) => {
+              e.stopPropagation()
+              deleteParty(p)
+            }}>
+              🗑
+            </button>
+          )}
           {canManageParty(p) && ms.length > 0 && (
             <button className="party-menu-btn" title="Atur party: keluarkan pemain / kosongkan" onClick={(e) => {
               e.stopPropagation()

@@ -1672,3 +1672,7 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .split-chip.is-sel { border-color: #e9845a; background: rgba(233, 132, 90, .25); font-weight: 700; }
 .merge-pick { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
 .merge-pick select { padding: 3px 6px; }
+.party-del-btn { font-size: 13px; opacity: .55; }
+.party-del-btn:hover { opacity: 1; border-color: #e05a5a; }
+.party-del-btn + .party-menu-btn { margin-left: 4px; }
+.shot-mode .party-del-btn, .shot-capture .party-del-btn { display: none !important; }
