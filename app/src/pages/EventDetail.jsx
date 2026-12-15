@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, q, qAll, rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
 import {
-  modeOf, ROLES, STATUS_LABEL, fmtDate, fmtNum, isOnline, navigate, groupColor, toLocalInput, sectionsOf, defaultPartyName, debounce,
+  modeOf, ROLES, STATUS_LABEL, fmtDate, fmtNum, isOnline, navigate, groupColor, toLocalInput, sectionsOf, defaultPartyName, debounce, splitSection, mergeSection, rawSections,
 } from '../lib/util.js'
 import { EventForm } from './Events.jsx'
 import Attendance from './Attendance.jsx'
@@ -99,6 +99,22 @@ export default function EventDetail({ id, initialTab }) {
     }
   }
   const [editing, setEditing] = useState(false)
+  const [arranging, setArranging] = useState(false)
+  const [mvFrom, setMvFrom] = useState(1)
+  const [mvTo, setMvTo] = useState(1)
+  // pisah bagian dengan memilih party (klik / tahan & seret)
+  const [splitSel, setSplitSel] = useState(null) // { i, picked: number[], name }
+  const dragSelRef = useRef(null) // 'add' | 'remove' saat mouse ditahan
+  const [mergeSel, setMergeSel] = useState(null) // { i, to }
+  useEffect(() => {
+    const up = () => (dragSelRef.current = null)
+    window.addEventListener('mouseup', up)
+    window.addEventListener('touchend', up)
+    return () => {
+      window.removeEventListener('mouseup', up)
+      window.removeEventListener('touchend', up)
+    }
+  }, [])
   const [myChar, setMyChar] = useState(null)
   const [picked, setPicked] = useState(null) // member_id yang sedang dipindah
   const [pickedGroup, setPickedGroup] = useState(null) // party fix yang sedang dipindah (klik)
@@ -738,6 +754,109 @@ export default function EventDetail({ id, initialTab }) {
     })
   }
 
+  // ---- susun urutan party / bagian (moderator) ----
+  async function applyOrder(order, sections, msg) {
+    beginUndo(msg)
+    await run(async () => {
+      await rpc('reorder_parties', { p_event_id: id, p_order: order })
+      if (sections) {
+        await q(supabase.from('events').update({ sections, main_count: sections[0].parties }).eq('id', id))
+        setEv((o) => ({ ...o, sections, main_count: sections[0].parties }))
+      }
+      await Promise.all([loadSignups(), loadParties()])
+    }, msg)
+  }
+  function moveParty(a, b) {
+    const order = Array.from({ length: ev.party_count }, (_, i) => i + 1)
+    order.splice(a - 1, 1)
+    order.splice(b - 1, 0, a)
+    applyOrder(order, null, `${partyName(a)} dipindah ke posisi ${b}`)
+  }
+  /** pindahkan party p ke bagian ke-j (masuk di urutan paling bawah bagian itu) */
+  function movePartyToSection(p, j) {
+    const groups = secs.map((x) => Array.from({ length: x.parties }, (_, k) => x.from + k))
+    const i = secs.findIndex((x) => p >= x.from && p <= x.to)
+    if (i === j || i < 0) return
+    groups[i] = groups[i].filter((x) => x !== p)
+    groups[j] = [...groups[j], p]
+    const next = secs.map((x, k) => ({ ...x, parties: groups[k].length })).filter((x) => x.parties > 0)
+    const order = groups.flat()
+    applyOrder(order, rawSections(next), `${partyName(p)} dipindah ke bagian "${secs[j].name}"`)
+  }
+  /** geser party satu posisi naik/turun (bisa melewati batas bagian) */
+  function nudgeParty(p, dir) {
+    const q2 = p + dir
+    if (q2 < 1 || q2 > ev.party_count) return
+    swapParties(p, q2)
+  }
+  function moveSection(i, dir) {
+    const j = i + dir
+    if (j < 0 || j >= secs.length) return
+    const next = [...secs]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    const order = next.flatMap((x) => Array.from({ length: x.parties }, (_, k) => x.from + k))
+    applyOrder(order, rawSections(next), `Bagian "${secs[i].name}" ${dir < 0 ? 'dinaikkan' : 'diturunkan'}`)
+  }
+
+  // ---- pisah / gabung bagian (mis. untuk foto per bagian yang lebih kecil) ----
+  async function saveSections(sections, msg) {
+    await run(async () => {
+      await q(supabase.from('events').update({ sections, main_count: sections[0].parties }).eq('id', id))
+      setEv((o) => ({ ...o, sections, main_count: sections[0].parties }))
+    }, msg)
+  }
+  function askSplit(i) {
+    const sec = secs[i]
+    if (sec.parties < 2) return alert('Bagian ini hanya punya 1 party')
+    setSplitSel({ i, picked: [], name: `${sec.name} ${secs.filter((x) => x.name.startsWith(sec.name)).length + 1}` })
+  }
+  const selMark = (p, mode) =>
+    setSplitSel((o) => {
+      if (!o) return o
+      const has = o.picked.includes(p)
+      if (mode === 'add' && !has) return { ...o, picked: [...o.picked, p] }
+      if (mode === 'remove' && has) return { ...o, picked: o.picked.filter((x) => x !== p) }
+      return o
+    })
+  function doSplit() {
+    const { i, picked, name } = splitSel
+    const sec = secs[i]
+    if (!picked.length || picked.length >= sec.parties) return alert('Pilih minimal 1 party, dan sisakan minimal 1 party di bagian lama')
+    if (!name.trim()) return alert('Isi nama bagian baru')
+    const all = Array.from({ length: sec.parties }, (_, k) => sec.from + k)
+    const keep = all.filter((x) => !picked.includes(x))
+    const moved = all.filter((x) => picked.includes(x))
+    const before = secs.slice(0, i).flatMap((x) => Array.from({ length: x.parties }, (_, k) => x.from + k))
+    const after = secs.slice(i + 1).flatMap((x) => Array.from({ length: x.parties }, (_, k) => x.from + k))
+    const order = [...before, ...keep, ...moved, ...after]
+    const contiguous = keep.every((x, k) => x === sec.from + k)
+    const next = [
+      ...secs.slice(0, i),
+      { ...sec, parties: keep.length },
+      { ...sec, name: name.trim(), parties: moved.length, start: contiguous ? (sec.start || 1) + keep.length : 1 },
+      ...secs.slice(i + 1),
+    ]
+    setSplitSel(null)
+    if (contiguous) return saveSections(rawSections(next), `"${sec.name}" dipisah: ${keep.length} + ${moved.length} party`)
+    applyOrder(order, rawSections(next), `"${sec.name}" dipisah: ${moved.length} party ke "${name.trim()}"`)
+  }
+  function askMerge(i) {
+    setMergeSel({ i, to: i > 0 ? i - 1 : i + 1 })
+  }
+  /** gabungkan bagian i ke bagian j (party bagian i masuk di urutan paling bawah bagian j) */
+  function doMerge() {
+    const { i, to: j } = mergeSel
+    setMergeSel(null)
+    if (i === j) return
+    if (j === i - 1) return saveSections(mergeSection(secs, i), `"${secs[i].name}" digabung ke "${secs[j].name}"`)
+    const groups = secs.map((x) => Array.from({ length: x.parties }, (_, k) => x.from + k))
+    groups[j] = [...groups[j], ...groups[i]]
+    groups[i] = []
+    const next = secs.map((x, k) => ({ ...x, parties: groups[k].length })).filter((x) => x.parties > 0)
+    applyOrder(groups.flat(), rawSections(next), `"${secs[i].name}" digabung ke "${secs[j].name}"`)
+  }
+
+
   async function addParty() {
     await run(async () => {
       const n = await rpc('add_party', { p_event_id: id })
@@ -1190,6 +1309,11 @@ export default function EventDetail({ id, initialTab }) {
               <button className="btn btn-ghost mod-only" title="Khusus moderator" onClick={() => setEditing((v) => !v)}>
                 Ubah
               </button>
+              {isAdmin && (
+                <button className={`btn mod-only ${arranging ? 'btn-primary' : 'btn-ghost'}`} title="Susun urutan party & bagian" onClick={() => setArranging((v) => !v)}>
+                  🧩 Susun
+                </button>
+              )}
               {(!isBoard || isMod) && (
                 <button className="btn btn-danger mod-only" title="Khusus moderator" onClick={del}>
                   Hapus
@@ -1199,6 +1323,90 @@ export default function EventDetail({ id, initialTab }) {
           )}
         </div>
       </div>
+
+      {arranging && isAdmin && (
+        <div className="card arrange-panel">
+          <div className="row gap-sm">
+            <h3 className="grow">🧩 Susun party</h3>
+            <button className="btn btn-ghost btn-sm" onClick={() => setArranging(false)}>Tutup</button>
+          </div>
+          <p className="muted small">Isi party (pemain, leader, nama) ikut pindah. Bisa dibatalkan dengan ↶ Batalkan.</p>
+          <div className="row gap-sm wrap">
+            <span>Pindahkan</span>
+            <select value={mvFrom} onChange={(e) => setMvFrom(Number(e.target.value))}>
+              {Array.from({ length: ev.party_count }, (_, i) => (
+                <option key={i} value={i + 1}>{`${i + 1}. ${partyName(i + 1)}`}</option>
+              ))}
+            </select>
+            <span>ke posisi</span>
+            <select value={mvTo} onChange={(e) => setMvTo(Number(e.target.value))}>
+              {Array.from({ length: ev.party_count }, (_, i) => (
+                <option key={i} value={i + 1}>{`${i + 1} (sekarang ${partyName(i + 1)} · ${secs.find((x) => i + 1 >= x.from && i + 1 <= x.to)?.name ?? ''})`}</option>
+              ))}
+            </select>
+            <button className="btn btn-primary btn-sm" disabled={busy || mvFrom === mvTo} onClick={() => moveParty(mvFrom, mvTo)} title="Party lain di antaranya bergeser satu">
+              Pindah (geser)
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={busy || mvFrom === mvTo} onClick={() => swapParties(mvFrom, mvTo)} title="Hanya dua party ini yang bertukar">
+              Tukar
+            </button>
+          </div>
+          <div className="arrange-list">
+            <span className="small muted">Daftar party: pilih bagian tujuan di kolom kanan, atau geser ↑ ↓.</span>
+            <table className="table compact">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Party</th>
+                  <th>Leader</th>
+                  <th className="num">Isi</th>
+                  <th>Bagian</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {secs.flatMap((sec, si) =>
+                  Array.from({ length: sec.parties }, (_, k) => {
+                    const pn = sec.from + k
+                    const pt = parties.find((x) => x.party_no === pn)
+                    const n = signups.filter((x) => x.party_no === pn).length
+                    return (
+                      <tr key={pn} className={k === 0 ? 'sec-first' : ''}>
+                        <td className="muted">{pn}</td>
+                        <td><b>{partyName(pn)}</b></td>
+                        <td className="small">{pt?.leader_member_id ? memberById.get(pt.leader_member_id)?.name ?? '' : ''}</td>
+                        <td className="num small">{`${n}/${size}`}</td>
+                        <td>
+                          <select value={si} disabled={busy} onChange={(e) => movePartyToSection(pn, Number(e.target.value))}>
+                            {secs.map((x, j) => (
+                              <option key={j} value={j}>{x.name}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="actions">
+                          <button className="btn btn-ghost btn-sm" disabled={busy || pn === 1} title="Naik satu (tukar dengan party di atasnya)" onClick={() => nudgeParty(pn, -1)}>↑</button>
+                          <button className="btn btn-ghost btn-sm" disabled={busy || pn === ev.party_count} title="Turun satu (tukar dengan party di bawahnya)" onClick={() => nudgeParty(pn, 1)}>↓</button>
+                        </td>
+                      </tr>
+                    )
+                  }),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="arrange-secs">
+            <span className="small muted">Urutan bagian (seluruh isi bagian ikut pindah):</span>
+            {secs.map((sec, i) => (
+              <div key={sec.from} className="arrange-sec">
+                <b>{sec.name}</b>
+                <span className="small muted">{`party ${sec.from}–${sec.to} · ${sec.count} orang`}</span>
+                <button className="btn btn-ghost btn-sm" disabled={busy || i === 0} onClick={() => moveSection(i, -1)} title="Naikkan bagian ini">↑</button>
+                <button className="btn btn-ghost btn-sm" disabled={busy || i === secs.length - 1} onClick={() => moveSection(i, 1)} title="Turunkan bagian ini">↓</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {editing && (
         <EventForm
@@ -1445,11 +1653,109 @@ export default function EventDetail({ id, initialTab }) {
                     >
                       {shooting === sec.name ? '⏳ Memotret…' : `📸 Foto ${sec.name}`}
                     </button>
+                    {isAdmin && (
+                      <>
+                        <button type="button" className="btn btn-ghost btn-sm shot-btn" disabled={busy} title="Pisah bagian ini jadi dua (isi party tidak berubah)" onClick={() => askSplit(i)}>
+                          ✂ Pisah
+                        </button>
+                        {secs.length > 1 &&
+                          (mergeSel?.i === i ? (
+                            <span className="merge-pick shot-btn">
+                              <span className="small">Gabung ke</span>
+                              <select value={mergeSel.to} onChange={(e) => setMergeSel((o) => ({ ...o, to: Number(e.target.value) }))}>
+                                {secs.map((x, j) => (j === i ? null : <option key={j} value={j}>{x.name}</option>))}
+                              </select>
+                              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={doMerge}>OK</button>
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMergeSel(null)}>Batal</button>
+                            </span>
+                          ) : (
+                            <button type="button" className="btn btn-ghost btn-sm shot-btn" disabled={busy} title="Gabungkan bagian ini ke bagian lain (pilih tujuannya)" onClick={() => askMerge(i)}>
+                              ⤴ Gabung
+                            </button>
+                          ))}
+                      </>
+                    )}
                     {isBoard && sec.attend && <span className="section-tag">dihitung hadir</span>}
                     {noHealerIn(sec) > 0 && <span className="section-tag warn" title="Jumlah party di bagian ini yang belum punya Healer. Party-nya ditandai merah di papan.">⚠ {noHealerIn(sec)} party tanpa healer</span>}
                   </h2>
-                  <div className={`party-grid compact ${i > 0 ? 'sub-grid' : ''}`} style={balancedCols(sec.parties)}>
-                    {Array.from({ length: sec.parties }, (_, j) => partyCard(sec.from + j))}
+                  {splitSel?.i === i && (
+                    <div className="banner banner-gold split-bar">
+                      <span>
+                        {'✂ Pilih party yang mau dipisah: '}
+                        <b>klik</b>
+                        {' atau '}
+                        <b>tahan & seret</b>
+                        {` di daftar ini atau di kotak party. Terpilih ${splitSel.picked.length} party → jadi bagian baru.`}
+                      </span>
+                      <div className="split-chips" onMouseLeave={() => {}}>
+                        {Array.from({ length: sec.parties }, (_, j) => {
+                          const pn = sec.from + j
+                          const on = splitSel.picked.includes(pn)
+                          const lead = parties.find((x) => x.party_no === pn)?.leader_member_id
+                          return (
+                            <button
+                              key={pn}
+                              type="button"
+                              className={`split-chip ${on ? 'is-sel' : ''}`}
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                dragSelRef.current = on ? 'remove' : 'add'
+                                selMark(pn, dragSelRef.current)
+                              }}
+                              onMouseEnter={() => dragSelRef.current && selMark(pn, dragSelRef.current)}
+                              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && selMark(pn, on ? 'remove' : 'add')}
+                            >
+                              {on ? '✓ ' : ''}
+                              {partyName(pn)}
+                              {lead ? <span className="muted">{` · ${memberById.get(lead)?.name ?? ''}`}</span> : null}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <input value={splitSel.name} onChange={(e) => setSplitSel((o) => ({ ...o, name: e.target.value }))} placeholder="Nama bagian baru" />
+                      <button className="btn btn-ghost btn-sm" onClick={() => setSplitSel((o) => ({ ...o, picked: Array.from({ length: Math.floor(sec.parties / 2) }, (_, k) => sec.to - k).reverse() }))}>
+                        Separuh bawah
+                      </button>
+                      <button className="btn btn-primary btn-sm" disabled={busy || !splitSel.picked.length || splitSel.picked.length >= sec.parties} onClick={doSplit}>
+                        Pisah
+                      </button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => setSplitSel(null)}>
+                        Batal
+                      </button>
+                    </div>
+                  )}
+                  <div className={`party-grid compact ${i > 0 ? 'sub-grid' : ''} ${splitSel?.i === i ? 'split-mode' : ''}`} style={balancedCols(sec.parties)}>
+                    {Array.from({ length: sec.parties }, (_, j) => {
+                      const pn = sec.from + j
+                      if (splitSel?.i !== i) return partyCard(pn)
+                      const on = splitSel.picked.includes(pn)
+                      return (
+                        <div key={pn} className={`split-wrap ${on ? 'is-sel' : ''}`}>
+                          {partyCard(pn)}
+                          <div
+                            className="split-overlay"
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              dragSelRef.current = on ? 'remove' : 'add'
+                              selMark(pn, dragSelRef.current)
+                            }}
+                            onMouseEnter={() => dragSelRef.current && selMark(pn, dragSelRef.current)}
+                            onTouchStart={() => {
+                              dragSelRef.current = on ? 'remove' : 'add'
+                              selMark(pn, dragSelRef.current)
+                            }}
+                            onTouchMove={(e) => {
+                              const t = e.touches[0]
+                              const el = document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-split-p]')
+                              if (el && dragSelRef.current) selMark(Number(el.dataset.splitP), dragSelRef.current)
+                            }}
+                            data-split-p={pn}
+                          >
+                            {on ? <span className="split-check">✓ dipisah</span> : null}
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </section>
               ))}

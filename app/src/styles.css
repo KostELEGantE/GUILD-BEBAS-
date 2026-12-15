@@ -1648,3 +1648,27 @@ td .diff-badge, .carry-log .diff-badge { cursor: help; }
 .rec-shot.shot-capture { padding: 16px; }
 .rec-shot.shot-capture .rec-old { display: none; }
 @media (max-width: 700px) { .rec-row { grid-template-columns: 1fr; } }
+
+/* ---- susun party ---- */
+.arrange-panel { display: grid; gap: 10px; }
+.arrange-panel .wrap { flex-wrap: wrap; }
+.arrange-panel select { max-width: 320px; }
+.arrange-secs { display: grid; gap: 6px; }
+.arrange-sec { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.arrange-sec .small { flex: 1; }
+.arrange-list { display: grid; gap: 6px; max-height: 480px; overflow: auto; }
+.arrange-list tr.sec-first td { border-top: 2px solid rgba(224, 180, 90, .45); }
+.arrange-list select { min-width: 140px; }
+/* pisah bagian: pilih party */
+.split-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.split-bar input { width: 180px; }
+.split-wrap { position: relative; display: grid; }
+.split-overlay { position: absolute; inset: 0; border-radius: 12px; cursor: pointer; border: 2px dashed rgba(224, 180, 90, .45); background: rgba(0, 0, 0, .12); display: flex; align-items: flex-start; justify-content: flex-end; padding: 6px; touch-action: none; user-select: none; }
+.split-wrap.is-sel .split-overlay { border: 3px solid #e9845a; background: rgba(233, 132, 90, .22); }
+.split-check { background: #e9845a; color: #fff; font-weight: 800; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.split-bar > span { flex-basis: 100%; }
+.split-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; user-select: none; }
+.split-chip { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--text); cursor: pointer; font-size: 13px; }
+.split-chip.is-sel { border-color: #e9845a; background: rgba(233, 132, 90, .25); font-weight: 700; }
+.merge-pick { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.merge-pick select { padding: 3px 6px; }

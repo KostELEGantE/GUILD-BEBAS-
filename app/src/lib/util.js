@@ -88,7 +88,8 @@ export function sectionsOf(ev) {
   for (const s of raw) {
     const n = Math.max(0, Number(s.parties) || 0)
     if (!n) continue
-    out.push({ name: s.name || 'Bagian', prefix: s.prefix ?? s.name ?? 'Party', parties: n, attend: s.attend !== false, from, to: from + n - 1 })
+    // start: nomor party pertama di bagian ini (dipakai saat bagian dipisah, agar nama "Sub 11" tetap "Sub 11")
+    out.push({ name: s.name || 'Bagian', prefix: s.prefix ?? s.name ?? 'Party', parties: n, attend: s.attend !== false, start: Math.max(1, Number(s.start) || 1), from, to: from + n - 1 })
     from += n
   }
   // party tambahan di luar bagian (mis. ditambah lewat tombol) masuk bagian terakhir
@@ -100,11 +101,28 @@ export function sectionsOf(ev) {
   return out
 }
 
+/** Simpan-format bagian (tanpa from/to) */
+export const rawSections = (secs) => secs.map(({ name, prefix, parties, attend, start }) => ({ name, prefix, parties, attend, ...(start > 1 ? { start } : {}) }))
+
+/** Pisah bagian ke-i setelah `at` party; bagian baru melanjutkan nomor party */
+export function splitSection(secs, i, at, name) {
+  const s = secs[i]
+  const a = { ...s, parties: at }
+  const b = { ...s, name, parties: s.parties - at, start: (s.start || 1) + at }
+  return rawSections([...secs.slice(0, i), a, b, ...secs.slice(i + 1)])
+}
+
+/** Gabung bagian ke-i dengan bagian di atasnya */
+export function mergeSection(secs, i) {
+  const up = secs[i - 1]
+  return rawSections([...secs.slice(0, i - 1), { ...up, parties: up.parties + secs[i].parties }, ...secs.slice(i + 1)])
+}
+
 /** Nama bawaan party ke-p, mis. "Party 3", "STAR 2", "ND1-4" */
 export function defaultPartyName(sections, p) {
   const s = sections.find((x) => p >= x.from && p <= x.to)
   if (!s) return `Party ${p}`
-  const i = p - s.from + 1
+  const i = p - s.from + (s.start || 1)
   return /[-#]$/.test(s.prefix) ? `${s.prefix}${i}` : `${s.prefix} ${i}`
 }
 
@@ -120,7 +138,7 @@ export function debounce(fn, ms = 150) {
 }
 // Link Discord guild (BEBAS / SYNDICATE), dari guild.js
 export const DISCORD_URL = GUILD.discord
-export const APP_VERSION = '2.62'
+export const APP_VERSION = '2.63'
 // class yang bisa dipilih saat mendaftarkan karakter
 export const CLASSES = [
   'Lord Knight', 'Paladin', 'High Wizard', 'Professor', 'Scholar', 'High Priest', 'Champion', 'Sniper',
