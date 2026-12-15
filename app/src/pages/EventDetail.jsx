@@ -1386,6 +1386,14 @@ export default function EventDetail({ id, initialTab }) {
               Tukar
             </button>
           </div>
+          {ev.party_count < 60 && (
+            <div className="row gap-sm">
+              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={addParty}>
+                {`+ Tambah 1 party kosong di "${secs[secs.length - 1]?.name}"`}
+              </button>
+              <span className="small muted">Pindahkan ke bagian lain lewat kolom Bagian di bawah. Hapus party: tombol 🗑 di kotak party.</span>
+            </div>
+          )}
           <div className="arrange-list">
             <span className="small muted">Daftar party: pilih bagian tujuan di kolom kanan, atau geser ↑ ↓.</span>
             <table className="table compact">
@@ -1795,11 +1803,6 @@ export default function EventDetail({ id, initialTab }) {
                 </section>
               ))}
 
-              {(isAdmin || (placeOpen && myMembers.length > 0)) && ev.party_count < 60 && (
-                <button className="btn btn-ghost add-party" disabled={busy} onClick={addParty}>
-                  {isCustom ? '+ Tambah party' : `+ Tambah party di ${secs[secs.length - 1]?.name} (mau memimpin party sendiri?)`}
-                </button>
-              )}
 
             </div>
 
