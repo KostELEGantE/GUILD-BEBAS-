@@ -39,8 +39,21 @@ export default function EventDetail({ id, initialTab }) {
     // tiap grid dibagi rata per baris (mis. 6 party -> 3 + 3), kartu selalu sama lebar
     const grids = [...el.querySelectorAll('.party-grid')]
     const evenCols = (n) => (n <= 0 ? 1 : Math.ceil(n / Math.ceil(n / 4))) // maks 4 kolom: 5 -> 3+2, 6 -> 3+3, 7 -> 4+3, 8 -> 4+4
-    grids.forEach((g) => g.style.setProperty('--shot-cols', evenCols(g.children.length)))
-    const cols = Math.max(1, ...grids.map((g) => evenCols(g.children.length)))
+    // kalau satu grid berisi party dari beberapa leader: 1 baris per leader (mis. Sub 18 party = 6 x 3 baris
+    // Kirimaroo / Deepshee / Quantaaaa). Party tanpa leader jadi baris sendiri di bawah.
+    const gridCols = grids.map((g) => {
+      const kids = [...g.children]
+      const lead = kids.map((k) => (k.matches('.party-card') ? k : k.querySelector('.party-card'))?.dataset.leader || '')
+      const keys = [...new Set(lead.filter(Boolean)), ...(lead.some((x) => !x) ? [''] : [])]
+      const sizes = keys.map((k) => lead.filter((x) => x === k).length)
+      if (keys.length >= 2 && Math.max(...sizes) <= 6) {
+        kids.forEach((k, i) => (k.style.gridRow = String(keys.indexOf(lead[i]) + 1)))
+        return Math.max(...sizes)
+      }
+      return evenCols(kids.length)
+    })
+    grids.forEach((g, i) => g.style.setProperty('--shot-cols', gridCols[i]))
+    const cols = Math.max(1, ...gridCols)
     el.style.setProperty('--shot-cols', cols)
     el.style.width = `${cols * 250 + 40}px`
     el.classList.add('shot-mode', 'shot-capture')
@@ -99,7 +112,10 @@ export default function EventDetail({ id, initialTab }) {
       el.querySelector(':scope > .shot-title')?.remove()
       el.style.width = ''
       el.style.removeProperty('--shot-cols')
-      el.querySelectorAll('.party-grid').forEach((g) => g.style.removeProperty('--shot-cols'))
+      el.querySelectorAll('.party-grid').forEach((g) => {
+        g.style.removeProperty('--shot-cols')
+        for (const k of g.children) k.style.gridRow = ''
+      })
       setShooting(null)
     }
   }
@@ -1021,6 +1037,7 @@ export default function EventDetail({ id, initialTab }) {
     const noHealer = ms.length > 0 && !ms.some((m) => m.role === 'Healer')
     return (
       <div
+        data-leader={leaderOf(p)?.id ?? ''}
         className={`party-card ${mine || iLead(p) ? 'party-mine' : ''} ${leaderOf(p) ? 'party-led' : ''} ${noHealer ? 'party-warn' : ''} ${over === `${p}` ? 'drop-over' : ''} ${movingParty && movingParty !== p ? 'party-swap-target' : ''} ${movingParty === p ? 'party-moving' : ''}`}
         key={p}
         data-swap-label={movingParty && movingParty !== p ? `⇄ Tukar dengan ${partyName(movingParty)}` : undefined}

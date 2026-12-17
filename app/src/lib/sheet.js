@@ -35,13 +35,17 @@ const HEADER_MAP = {
 const NUMERIC = new Set(['level', 'gear_score', 'weekly', 'weekly_contribution', 'total_contribution'])
 
 /**
- * Nama asli seperti di game. File export kadang menambah nama latin di belakang
- * ("ブリエラ / MatchaLatteee", "黄永健 / Siomayyy"): ambil bagian aslinya saja.
+ * Nama asli seperti di game (IGN). File export / ketikan kadang menambah alias latin
+ * di depan atau di belakang ("ブリエラ / MatchaLatteee", "JACK / ショーフク"): ambil IGN-nya saja.
+ * Aturan: kalau dipisah "/" dan tepat satu bagian berisi huruf non-latin, itulah IGN.
  */
 export function originalName(v) {
   const s = String(v ?? '').trim()
-  const m = s.match(/^(.*?[^\x00-\x7F].*?)\s*\/\s*[\x20-\x7E]+$/)
-  return m && m[1].trim() ? m[1].trim() : s
+  const parts = s.split(/\s*\/\s*/).filter(Boolean)
+  if (parts.length < 2) return s
+  const nonLatin = parts.filter((x) => /[^\x00-\x7F]/.test(x))
+  if (nonLatin.length === 1) return nonLatin[0]
+  return s
 }
 
 /** Ubah baris mentah dari export game menjadi data member */

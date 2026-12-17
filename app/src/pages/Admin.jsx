@@ -483,7 +483,10 @@ function ImportMembers() {
 }
 
 function ImportHistory() {
-  const { members } = useApp()
+  const { members, reloadMembers } = useApp()
+  const [run, busy] = useAction()
+  const [pair, setPair] = useState({}) // import id -> { left, neu }
+  const [reloadKey, setReloadKey] = useState(0)
   const [rows, setRows] = useState([])
   const [open, setOpen] = useState(null)
   const [kind, setKind] = useState('')
@@ -492,7 +495,24 @@ function ImportHistory() {
     q(supabase.from('imports').select('*, by:profiles(display_name)').order('created_at', { ascending: false }).limit(100))
       .then(setRows)
       .catch(() => {})
-  }, [members])
+  }, [members, reloadKey])
+  const byName = (n) => {
+    const k = nameKey(n)
+    return members.find((m) => (m.name_key ?? nameKey(m.name)) === k)
+  }
+  const mergePair = (impId) => {
+    const { left, neu } = pair[impId] || {}
+    const o = left && byName(left)
+    const n = neu && byName(neu)
+    if (!o || !n) return alert('Karakter tidak ditemukan (mungkin sudah digabung)')
+    if (!confirm(`Gabungkan "${left}" dan "${neu}" sebagai orang yang sama?\n\nSemua riwayat (party, kehadiran, CP, war, carry) "${left}" dipakai untuk "${neu}", dan "${left}" disimpan sebagai nama lama.`)) return
+    run(async () => {
+      await rpc('merge_members', { p_old: o.id, p_new: n.id })
+      setPair((p) => ({ ...p, [impId]: {} }))
+      await reloadMembers()
+      setReloadKey((k) => k + 1)
+    }, `${left} → ${neu} digabung (ganti nama)`)
+  }
   if (!rows.length) return null
   const KIND = { members: 'Data member', attendance: 'Kehadiran', war: 'Hasil war' }
   const counts = rows.reduce((c, r) => ({ ...c, [r.kind]: (c[r.kind] || 0) + 1 }), {})
@@ -596,6 +616,30 @@ function ImportHistory() {
                                   <span key={n} className="imp-chip">{n}</span>
                                 ))}
                               </div>
+                            </section>
+                          )}
+                          {nNew > 0 && nLeft > 0 && (
+                            <section className="imp-grp imp-merge">
+                              <h4>🔗 Ganti nama yang terlewat?</h4>
+                              <div className="row gap-sm wrap">
+                                <select value={pair[r.id]?.left || ''} onChange={(e) => setPair((p) => ({ ...p, [r.id]: { ...p[r.id], left: e.target.value } }))}>
+                                  <option value="">Pilih dari Keluar…</option>
+                                  {c.left.map((n) => (
+                                    <option key={n} value={n}>{`${n}${byName(n)?.class ? ` · ${byName(n).class}` : ''}`}</option>
+                                  ))}
+                                </select>
+                                <span>=</span>
+                                <select value={pair[r.id]?.neu || ''} onChange={(e) => setPair((p) => ({ ...p, [r.id]: { ...p[r.id], neu: e.target.value } }))}>
+                                  <option value="">Pilih dari Member baru…</option>
+                                  {c.new.map((n) => (
+                                    <option key={n} value={n}>{`${n}${byName(n)?.class ? ` · ${byName(n).class}` : ''}`}</option>
+                                  ))}
+                                </select>
+                                <button className="btn btn-primary btn-sm" disabled={busy || !pair[r.id]?.left || !pair[r.id]?.neu} onClick={() => mergePair(r.id)}>
+                                  Ini orang yang sama
+                                </button>
+                              </div>
+                              <p className="small muted">Riwayat CP, party, kehadiran dan war digabung ke nama baru; nama lama disimpan supaya import berikutnya tidak salah lagi.</p>
                             </section>
                           )}
                           {nRen > 0 && (
@@ -924,6 +968,21 @@ export function guessRenames(missing, added, now = Date.now()) {
   const used = new Set()
   for (const { m, r } of pairs) {
     if (out[m.id] || used.has(r.name)) continue
+    out[m.id] = r.name
+    used.add(r.name)
+  }
+  // Sisa yang belum terpasang: kalau untuk satu job hanya ada 1 orang keluar dan 1 orang baru,
+  // anggap ganti nama (mis. Shine -> Raiden射手, keduanya Night Watch), selama level tidak turun.
+  const num = (v) => (v === '' || v == null ? null : Number(v))
+  const restM = missing.filter((m) => !out[m.id] && m.class)
+  const restA = added.filter((r) => !used.has(r.name) && r.class)
+  for (const m of restM) {
+    const sameM = restM.filter((x) => x.class === m.class)
+    const sameA = restA.filter((x) => x.class === m.class)
+    if (sameM.length !== 1 || sameA.length !== 1) continue
+    const r = sameA[0]
+    const lv0 = num(m.level), lv1 = num(r.level)
+    if (lv0 != null && lv1 != null && lv1 < lv0) continue
     out[m.id] = r.name
     used.add(r.name)
   }

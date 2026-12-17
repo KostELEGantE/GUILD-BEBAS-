@@ -6,6 +6,7 @@ import { rpc } from '../lib/supabase.js'
 import { useApp, useAction } from '../context.jsx'
 import { ROLES, fmtNum, isOnline } from '../lib/util.js'
 import JobIcon from './JobIcon.jsx'
+import { originalName } from '../lib/sheet.js'
 
 const SORTS = {
   gear_score: (a, b) => (b.gear_score || 0) - (a.gear_score || 0),
@@ -59,7 +60,8 @@ export default function GuildList() {
       await reloadMembers()
     }, 'Klaim dilepas')
   const renameOf = (m) => {
-    const name = prompt(`Nama baru untuk "${m.name}" (sesuai nama di game):`, m.name)
+    const raw = prompt(`Nama baru untuk "${m.name}" (IGN sesuai nama di game, tanpa alias):`, m.name)
+    const name = raw ? originalName(raw) : raw // "JACK / ショーフク" -> "ショーフク"
     if (!name || name.trim() === m.name) return
     run(async () => {
       await rpc('rename_member', { p_member_id: m.id, p_name: name.trim() })
